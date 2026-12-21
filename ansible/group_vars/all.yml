@@ -1,0 +1,29 @@
+---
+# Leave empty to follow the channel; pin (e.g. "v1.xx.y+k3s1") once the
+# cluster works so that re-runs are reproducible.
+k3s_version: ""
+k3s_channel: stable
+
+# Shared secret for joining nodes. Never store it in the repo:
+#   export K3S_TOKEN="$(openssl rand -hex 32)"
+k3s_token: "{{ lookup('env', 'K3S_TOKEN') }}"
+
+k3s_server_host: "{{ groups['k3s_server'][0] }}"
+k3s_api_port: 6443
+
+# Taken from the README install command
+k3s_server_config:
+  write-kubeconfig-mode: "0644"
+  disable:
+    - servicelb          # replace with MetalLB or kube-vip
+    - local-storage      # replace with Longhorn or OpenEBS
+  disable-cloud-controller: true
+
+# Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
+cmdline_params:
+  - cgroup_enable=cpuset
+  - cgroup_enable=memory
+  - cgroup_memory=1
+
+# Accept new host keys on first connect (replaces host_key_checking = False)
+ansible_ssh_common_args: '-o StrictHostKeyChecking=accept-new'

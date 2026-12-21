@@ -1,0 +1,110 @@
+---
+- name: Prepare Raspberry Pi CM4 nodes (cgroups)
+  hosts: cm4
+  become: true
+  tasks:
+    - name: Ensure cgroup parameters are in the kernel command line
+      ansible.builtin.lineinfile:
+        path: "{{ cmdline_path }}"
+        regexp: '^((?!.*\b{{ item }}\b).*)$'
+        line: '\1 {{ item }}'
+        backrefs: true
+      loop: "{{ cmdline_params }}"
+      register: cmdline_result
+
+    - name: Reboot when the kernel command line changed
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: cmdline_result is changed
+
+- name: Install k3s server
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Check that K3S_TOKEN is set
+      ansible.builtin.assert:
+        that: k3s_token | length > 0
+        fail_msg: "Export K3S_TOKEN before running this playbook."
+
+    - name: Create k3s config directory
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+
+    - name: Write k3s server config
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0600"
+        content: "{{ k3s_server_config | combine({'token': k3s_token, 'node-ip': ansible_default_ipv4.address}) | to_nice_yaml }}"
+      notify: Restart k3s
+
+    - name: Download k3s install script
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/bin/k3s-install.sh
+        mode: "0755"
+
+    - name: Install k3s server
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh server
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+    - name: Wait for the API server
+      ansible.builtin.wait_for:
+        port: "{{ k3s_api_port }}"
+        timeout: 180
+
+  handlers:
+    - name: Restart k3s
+      ansible.builtin.service:
+        name: k3s
+        state: restarted
+
+- name: Install k3s agents
+  hosts: k3s_agents
+  become: true
+  tasks:
+    - name: Check that K3S_TOKEN is set
+      ansible.builtin.assert:
+        that: k3s_token | length > 0
+        fail_msg: "Export K3S_TOKEN before running this playbook."
+
+    - name: Create k3s config directory
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+
+    - name: Write k3s agent config
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0600"
+        content: |
+          server: https://{{ k3s_server_host }}:{{ k3s_api_port }}
+          token: {{ k3s_token }}
+          node-ip: {{ ansible_default_ipv4.address }}
+      notify: Restart k3s-agent
+
+    - name: Download k3s install script
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/bin/k3s-install.sh
+        mode: "0755"
+
+    - name: Install k3s agent
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh agent
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+  handlers:
+    - name: Restart k3s-agent
+      ansible.builtin.service:
+        name: k3s-agent
+        state: restarted

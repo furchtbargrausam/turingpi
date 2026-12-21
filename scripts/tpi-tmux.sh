@@ -1,0 +1,26 @@
+#!/bin/bash
+# ssh-multi.sh - a script to ssh multiple servers over multiple tmux panes
+# usage: type tmux then from inside tmux type ssh-multi.sh HOST1 HOST2 ... HOSTN
+
+function error() {
+  echo "$@" >&2
+  exit -1
+}
+
+starttmux() {
+    local hosts=( dietpi@tpi-node1 ubuntu@tpi-node2 dietpi@tpi-node3 ubuntu@tpi-node4 )
+
+    first="ssh ${hosts[0]}"
+    unset hosts[0]
+
+    for i in "${hosts[@]}"; do
+        tmux split-window -h  "ssh $i"
+        tmux select-layout tiled > /dev/null
+    done
+    tmux select-pane -t 0
+    tmux set-window-option synchronize-panes on > /dev/null
+
+    $first
+}
+
+tmux refresh -S 2>/dev/null && starttmux || error "please run from inside tmux"

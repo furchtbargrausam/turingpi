@@ -106,7 +106,7 @@ Cygwin only provides Ansible 2.8, which is too old. Use WSL2 Debian with a curre
 
 Clone into the WSL filesystem, not /mnt/c: Ansible ignores `ansible.cfg` in world-writable directories.
 
-Files are in [ansible/](ansible/): config (`ansible.cfg`), inventory (`inventory/hosts.yml`), variables (`group_vars/all.yml`) and the playbook (`playbooks/k3s.yml`).
+Files are in [ansible/](ansible/): config (`ansible.cfg`), inventory (`inventory/hosts.yml`), variables (`inventory/group_vars/all.yml`) and the playbook (`playbooks/k3s.yml`).
 
 ### Kubernetes
 [k3s](https://k3s.io/)

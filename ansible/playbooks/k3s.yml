@@ -3,6 +3,13 @@
   hosts: cm4
   become: true
   tasks:
+    - name: Remove the misspelled group_enable=cpuset parameter
+      ansible.builtin.replace:
+        path: "{{ cmdline_path }}"
+        regexp: '\sgroup_enable=cpuset\b'
+        replace: ''
+      register: cmdline_typo
+
     - name: Ensure cgroup parameters are in the kernel command line
       ansible.builtin.lineinfile:
         path: "{{ cmdline_path }}"
@@ -15,7 +22,7 @@
     - name: Reboot when the kernel command line changed
       ansible.builtin.reboot:
         reboot_timeout: 600
-      when: cmdline_result is changed
+      when: cmdline_typo is changed or cmdline_result is changed
 
 - name: Install k3s server
   hosts: k3s_server

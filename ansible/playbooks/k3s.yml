@@ -8,7 +8,6 @@
         path: "{{ cmdline_path }}"
         regexp: '\sgroup_enable=cpuset\b'
         replace: ''
-      register: cmdline_typo
 
     - name: Ensure cgroup parameters are in the kernel command line
       ansible.builtin.lineinfile:
@@ -17,12 +16,21 @@
         line: '\1 {{ item }}'
         backrefs: true
       loop: "{{ cmdline_params }}"
-      register: cmdline_result
 
-    - name: Reboot when the kernel command line changed
+    - name: Read the running kernel command line
+      ansible.builtin.command: cat /proc/cmdline
+      register: running_cmdline
+      changed_when: false
+      check_mode: false
+
+    # DietPi has no D-Bus/logind, so the default "shutdown -r" fails.
+    # Compare with the running kernel (not the file) so a failed or skipped
+    # reboot is retried on the next run.
+    - name: Reboot when the running kernel lacks the cgroup parameters
       ansible.builtin.reboot:
+        reboot_command: systemctl reboot --force
         reboot_timeout: 600
-      when: cmdline_typo is changed or cmdline_result is changed
+      when: cmdline_params | difference(running_cmdline.stdout.split()) | length > 0
 
 - name: Install k3s server
   hosts: k3s_server

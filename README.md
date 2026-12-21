@@ -99,12 +99,14 @@ sudo apt install less
 
 Cygwin only provides Ansible 2.8, which is too old. Use WSL2 Debian with a current ansible-core instead.
 
-    $ sudo apt update && sudo apt install -y ansible-core python3-netaddr
+    $ sudo apt update && sudo apt install -y ansible-core python3-netaddr git
     $ mkdir -p ~/.ssh && chmod 700 ~/.ssh
     $ cp /mnt/c/Users/PierceShah/.ssh/id_ed25519{,.pub} ~/.ssh/ && chmod 600 ~/.ssh/id_ed25519
+    $ git clone git@github.com:furchtbargrausam/turingpi.git ~/git/turingpi
 
-Files are in [ansible/](ansible/): inventory (`inventory/hosts.yml`), variables (`group_vars/all.yml`) and the playbook (`playbooks/k3s.yml`).
-`ansible.cfg` is not used because Ansible ignores it on /mnt/c (world-writable), so pass `-i` explicitly.
+Clone into the WSL filesystem, not /mnt/c: Ansible ignores `ansible.cfg` in world-writable directories.
+
+Files are in [ansible/](ansible/): config (`ansible.cfg`), inventory (`inventory/hosts.yml`), variables (`group_vars/all.yml`) and the playbook (`playbooks/k3s.yml`).
 
 ### Kubernetes
 [k3s](https://k3s.io/)
@@ -112,10 +114,11 @@ Files are in [ansible/](ansible/): inventory (`inventory/hosts.yml`), variables 
 Topology: server on tpi-node2 (also runs workloads), agents on tpi-node1, tpi-node3 and tpi-node4.
 servicelb and local-storage are disabled (use MetalLB/kube-vip and Longhorn/OpenEBS instead).
 
-    $ cd /mnt/c/Users/PierceShah/ibmdev/github/repos/turingpi/ansible
+    $ cd ~/git/turingpi/ansible
+    $ eval $(ssh-agent) && ssh-add                  # once per shell, if the key has a passphrase
     $ export K3S_TOKEN="$(openssl rand -hex 32)"   # keep it, needed for re-runs
-    $ ansible -i inventory/hosts.yml all -m ping
-    $ ansible-playbook -i inventory/hosts.yml playbooks/k3s.yml
+    $ ansible all -m ping
+    $ ansible-playbook playbooks/k3s.yml
 
 The playbook sets cgroup kernel parameters on the CM4 nodes (reboots them if changed), then installs the k3s server and agents.
 

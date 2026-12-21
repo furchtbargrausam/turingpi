@@ -121,6 +121,7 @@ servicelb and local-storage are disabled (use MetalLB/kube-vip and Longhorn/Open
     $ ansible-playbook playbooks/k3s.yml
 
 The playbook sets cgroup kernel parameters on the CM4 nodes (reboots them if changed), then installs the k3s server and agents.
+Pre-flight checks and post-install verification: [ansible/README.md](ansible/README.md).
 
 
 

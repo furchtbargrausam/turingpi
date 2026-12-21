@@ -45,3 +45,31 @@ ssh ubuntu@tpi-node2 kubectl get pods -A            # kube-system pods Running (
 ```
 
 On the CM4 nodes, `cat /proc/cmdline` should include `cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1`.
+
+## Read-only diagnostic access for Bob
+
+A separate account `bob` on every node, so diagnostics don't need your own key. It has no password and no group memberships. Its key is restricted (`restrict,pty`, optional `from=`), and its sudo rights are the fixed whitelist in [`playbooks/files/bob-readonly.sudoers`](playbooks/files/bob-readonly.sudoers): `journalctl` for k3s/k3s-agent/kernel, `systemctl status|is-active k3s*`, `ss -ltnp`, `ufw status`. There is deliberately no `kubectl`, because `get secrets` would expose cluster secrets.
+
+```bash
+# 1. Dedicated key (not your personal one)
+ssh-keygen -t ed25519 -f ~/.ssh/bob_tpi -C "bob-tpi-readonly"
+
+# 2. Create the account (optionally restrict the source address of the key)
+ansible-playbook playbooks/bob-readonly.yml
+ansible-playbook playbooks/bob-readonly.yml -e bob_allowed_from=<WSL-or-PC-IP>
+
+# 3. Separate agent with a time-limited key (type the passphrase yourself)
+eval "$(ssh-agent -a ~/.ssh/bob-agent.sock)"
+ssh-add -t 2h ~/.ssh/bob_tpi
+
+# 4. Check the access
+SSH_AUTH_SOCK=~/.ssh/bob-agent.sock ssh bob@tpi-node2 'sudo journalctl --no-pager -n 100 -u k3s'
+```
+
+The key is forgotten after 2 hours (`-t 2h`). Remove the account when finished:
+
+```bash
+ansible-playbook playbooks/bob-readonly.yml -e bob_state=absent
+```
+
+Sudo only matches the exact command lines in the whitelist, so always use the same arguments (`--no-pager -n 100 -u k3s`).

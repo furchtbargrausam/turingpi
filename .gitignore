@@ -12,3 +12,6 @@
 # Ansible runtime state
 .ansible/
 *.retry
+
+# Bob scratch files
+.bob/

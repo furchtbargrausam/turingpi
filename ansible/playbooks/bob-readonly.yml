@@ -1,0 +1,80 @@
+---
+# Read-only diagnostic account "bob" on all nodes.
+#
+#   Create:  ansible-playbook playbooks/bob-readonly.yml
+#   Remove:  ansible-playbook playbooks/bob-readonly.yml -e bob_state=absent
+#   Limit the source address (recommended):
+#            ansible-playbook playbooks/bob-readonly.yml -e bob_allowed_from=203.0.113.5
+#
+# The account has no password, no group memberships and a fixed sudo
+# whitelist (files/bob-readonly.sudoers). Key: ~/.ssh/bob_tpi(.pub) on the
+# control node.
+- name: Manage the read-only diagnostic user
+  hosts: all
+  become: true
+  vars:
+    bob_state: present
+    bob_pubkey_file: "{{ lookup('env', 'HOME') }}/.ssh/bob_tpi.pub"
+    bob_allowed_from: ""
+  tasks:
+    - name: Create the diagnostic user
+      when: bob_state == 'present'
+      block:
+        - name: Create user without a usable password
+          ansible.builtin.user:
+            name: bob
+            comment: Read-only diagnostics
+            shell: /bin/bash
+            create_home: true
+            password: "*"
+            groups: []
+
+        - name: Create .ssh directory
+          ansible.builtin.file:
+            path: /home/bob/.ssh
+            state: directory
+            owner: bob
+            group: bob
+            mode: "0700"
+
+        - name: Authorize the key (restricted, optionally limited by source address)
+          ansible.builtin.copy:
+            dest: /home/bob/.ssh/authorized_keys
+            owner: bob
+            group: bob
+            mode: "0600"
+            content: >-
+              {{ ('from="' ~ bob_allowed_from ~ '",') if bob_allowed_from | length > 0 else '' }}restrict,pty
+              {{ lookup('file', bob_pubkey_file) | trim }}
+
+        - name: Install the sudo whitelist
+          ansible.builtin.copy:
+            src: bob-readonly.sudoers
+            dest: /etc/sudoers.d/bob-readonly
+            owner: root
+            group: root
+            mode: "0440"
+            validate: /usr/sbin/visudo -cf %s
+
+        - name: List the effective sudo rights
+          ansible.builtin.command: sudo -l -U bob
+          register: bob_sudo
+          changed_when: false
+
+        - name: Show the effective sudo rights
+          ansible.builtin.debug:
+            var: bob_sudo.stdout_lines
+
+    - name: Remove the diagnostic user
+      when: bob_state == 'absent'
+      block:
+        - name: Remove the sudo whitelist
+          ansible.builtin.file:
+            path: /etc/sudoers.d/bob-readonly
+            state: absent
+
+        - name: Remove user and home directory
+          ansible.builtin.user:
+            name: bob
+            state: absent
+            remove: true

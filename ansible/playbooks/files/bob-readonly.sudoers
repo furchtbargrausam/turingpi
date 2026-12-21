@@ -1,0 +1,19 @@
+# Managed by Ansible (playbooks/bob-readonly.yml). Diagnostics only.
+#
+# Every command is spelled out with all of its arguments. Sudoers wildcards
+# match spaces, so "journalctl -u *" would also allow "--vacuum-time=1s".
+# No kubectl: "get secrets" would expose cluster secrets.
+Cmnd_Alias BOB_DIAG = \
+    /usr/bin/journalctl --no-pager -n 100 -u k3s, \
+    /usr/bin/journalctl --no-pager -n 300 -u k3s, \
+    /usr/bin/journalctl --no-pager -n 100 -u k3s-agent, \
+    /usr/bin/journalctl --no-pager -n 300 -u k3s-agent, \
+    /usr/bin/journalctl --no-pager -n 100 -k, \
+    /usr/bin/systemctl --no-pager status k3s, \
+    /usr/bin/systemctl --no-pager status k3s-agent, \
+    /usr/bin/systemctl is-active k3s, \
+    /usr/bin/systemctl is-active k3s-agent, \
+    /usr/bin/ss -ltnp, \
+    /usr/sbin/ufw status
+
+bob ALL=(root) NOPASSWD: BOB_DIAG

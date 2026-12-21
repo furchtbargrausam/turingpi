@@ -1,0 +1,14 @@
+# OS images, firmware and vendor binaries (several GB, downloadable, see README)
+/cm4/
+/rk1/
+/firmware/
+/tpi/
+*.img
+*.img.xz
+*.raw.xz
+*.tpu
+*.exe
+
+# Ansible runtime state
+.ansible/
+*.retry

@@ -1,0 +1,164 @@
+---
+# Keeps the DietPi CM4 nodes configured identically.
+# Settings live in inventory/group_vars/cm4.yml.
+#
+#   ansible-playbook playbooks/cm4-baseline.yml --check --diff   # drift check
+#   ansible-playbook playbooks/cm4-baseline.yml                  # enforce
+#   ansible-playbook playbooks/cm4-baseline.yml --tags report    # compare versions
+- name: Baseline for Raspberry Pi CM4 nodes (DietPi)
+  hosts: cm4
+  become: true
+  tasks:
+    # DietPi has no D-Bus, so timedatectl is not usable.
+    - name: Set the timezone
+      ansible.builtin.copy:
+        dest: /etc/timezone
+        content: "{{ baseline_timezone }}\n"
+        mode: "0644"
+
+    - name: Link /etc/localtime to the timezone
+      ansible.builtin.file:
+        src: "/usr/share/zoneinfo/{{ baseline_timezone }}"
+        dest: /etc/localtime
+        state: link
+        force: true
+
+    - name: Set the default locale
+      ansible.builtin.lineinfile:
+        path: /etc/default/locale
+        regexp: '^LANG='
+        line: "LANG={{ baseline_locale }}"
+        create: true
+        mode: "0644"
+
+    - name: Set the keyboard layout
+      ansible.builtin.lineinfile:
+        path: /etc/default/keyboard
+        regexp: '^XKBLAYOUT='
+        line: 'XKBLAYOUT="{{ baseline_keyboard_layout }}"'
+        create: true
+        mode: "0644"
+
+    - name: Install baseline packages
+      ansible.builtin.apt:
+        name: "{{ baseline_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Upgrade all packages
+      ansible.builtin.apt:
+        upgrade: dist
+      when: baseline_apt_upgrade | bool
+
+    - name: Ensure lines in /boot/config.txt
+      ansible.builtin.lineinfile:
+        path: /boot/config.txt
+        line: "{{ item }}"
+      loop: "{{ baseline_config_txt_lines }}"
+      notify: Reboot node
+
+    - name: Write sysctl settings
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-baseline.conf
+        mode: "0644"
+        content: |
+          {% for key, value in baseline_sysctl.items() %}
+          {{ key }} = {{ value }}
+          {% endfor %}
+      when: baseline_sysctl | length > 0
+      notify: Apply sysctl
+
+    - name: Create the timesyncd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/timesyncd.conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Configure NTP servers
+      ansible.builtin.copy:
+        dest: /etc/systemd/timesyncd.conf.d/baseline.conf
+        mode: "0644"
+        content: |
+          [Time]
+          NTP={{ baseline_ntp_servers | join(' ') }}
+      notify: Restart timesyncd
+
+    - name: Create the journald drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/journald.conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Limit journal size
+      ansible.builtin.copy:
+        dest: /etc/systemd/journald.conf.d/baseline.conf
+        mode: "0644"
+        content: |
+          [Journal]
+          SystemMaxUse={{ baseline_journald_system_max_use }}
+          RuntimeMaxUse={{ baseline_journald_runtime_max_use }}
+      notify: Restart journald
+
+    # The drop-in is only read if sshd_config includes the directory.
+    - name: Check that sshd_config includes sshd_config.d
+      ansible.builtin.command: grep -Eq '^Include\s+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config
+      changed_when: false
+      check_mode: false
+
+    - name: Harden sshd
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-baseline.conf
+        mode: "0644"
+        content: |
+          {% for key, value in baseline_sshd_settings.items() %}
+          {{ key }} {{ value }}
+          {% endfor %}
+      notify:
+        - Validate sshd
+        - Reload sshd
+
+    - name: Read the DietPi version
+      ansible.builtin.command: cat /boot/dietpi/.version
+      register: dietpi_version
+      changed_when: false
+      check_mode: false
+      tags: report
+
+    - name: Report versions (compare the nodes)
+      ansible.builtin.debug:
+        msg:
+          - "kernel: {{ ansible_kernel }}"
+          - "dietpi: {{ dietpi_version.stdout_lines | select('match', '^G_DIETPI_VERSION') | join(' ') }}"
+      tags: report
+
+  handlers:
+    # DietPi has no D-Bus/logind, so the default "shutdown -r" fails.
+    - name: Reboot node
+      ansible.builtin.reboot:
+        reboot_command: systemctl reboot --force
+        reboot_timeout: 600
+
+    - name: Apply sysctl
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+
+    - name: Restart timesyncd
+      ansible.builtin.service:
+        name: systemd-timesyncd
+        state: restarted
+
+    - name: Restart journald
+      ansible.builtin.service:
+        name: systemd-journald
+        state: restarted
+
+    # Handlers run in this order: a failed config test stops the reload.
+    - name: Validate sshd
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    - name: Reload sshd
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded

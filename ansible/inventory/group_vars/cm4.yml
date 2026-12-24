@@ -1,0 +1,49 @@
+---
+# Baseline for the DietPi CM4 nodes (playbooks/cm4-baseline.yml).
+# Everything here is identical on every CM4 node. Per-node values (hostname)
+# stay in dietpi.txt at flash time.
+
+baseline_timezone: Europe/Zurich
+baseline_locale: C.UTF-8
+baseline_keyboard_layout: gb
+
+baseline_packages:
+  - vim
+  - less
+  - htop
+  - curl
+  - iotop
+  - nfs-common      # for NFS storage with k3s
+
+# Run a full apt dist-upgrade on every run (keeps both nodes on the same versions).
+# A new kernel only takes effect after a reboot, which this play does not force.
+baseline_apt_upgrade: true
+
+# Lines that must exist in /boot/config.txt (a change triggers a reboot).
+# Unused hardware on headless nodes.
+baseline_config_txt_lines:
+  - dtparam=audio=off
+  - dtoverlay=disable-wifi
+  - dtoverlay=disable-bt
+
+# Written to /etc/sysctl.d/99-baseline.conf
+baseline_sysctl:
+  vm.swappiness: 10
+  fs.inotify.max_user_instances: 512
+
+# systemd-timesyncd (the DietPi default NTP client)
+baseline_ntp_servers:
+  - 0.ch.pool.ntp.org
+  - 1.ch.pool.ntp.org
+  - 2.ch.pool.ntp.org
+  - 3.ch.pool.ntp.org
+
+# Limit journal size to reduce eMMC wear
+baseline_journald_system_max_use: 50M
+baseline_journald_runtime_max_use: 50M
+
+# SSH hardening (key-only). The play connects with a key, so this is safe
+# as long as your public key is in ~dietpi/.ssh/authorized_keys.
+baseline_sshd_settings:
+  PasswordAuthentication: "no"
+  PermitRootLogin: "no"

@@ -1,5 +1,6 @@
 # OS images, firmware and vendor binaries (several GB, downloadable, see README)
-/cm4/
+/cm4/*
+!/cm4/README.md
 /rk1/
 /firmware/
 /tpi/

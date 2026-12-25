@@ -69,6 +69,12 @@
       when: baseline_sysctl | length > 0
       notify: Apply sysctl
 
+    - name: Set DietPi NTP mode to daemon
+      ansible.builtin.lineinfile:
+        path: /boot/dietpi.txt
+        regexp: '^CONFIG_NTP_MODE='
+        line: 'CONFIG_NTP_MODE=4'
+
     - name: Create the timesyncd drop-in directory
       ansible.builtin.file:
         path: /etc/systemd/timesyncd.conf.d
@@ -83,6 +89,12 @@
           [Time]
           NTP={{ baseline_ntp_servers | join(' ') }}
       notify: Restart timesyncd
+
+    - name: Enable and start systemd-timesyncd
+      ansible.builtin.service:
+        name: systemd-timesyncd
+        enabled: true
+        state: started
 
     - name: Create the journald drop-in directory
       ansible.builtin.file:

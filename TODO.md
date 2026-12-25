@@ -1,13 +1,14 @@
 # TODO
 
-Status as of 2026-12-21. Work from WSL Debian in `~/git/turingpi/ansible` (see [ansible/README.md](ansible/README.md)).
+Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [ansible/README.md](ansible/README.md)).
 
 ## Current state
 
 - All 4 nodes reachable with Ansible (`ping` ok, passwordless sudo ok).
-- CM4 nodes (tpi-node1, tpi-node3): `cmdline.txt` fixed and rebooted (not yet verified via `/proc/cmdline`).
-- k3s server on tpi-node2 is installed but **unhealthy**: the agents log `503 Service Unavailable` / `EOF` / `connection reset` against `127.0.0.1:6444` and cannot join.
-- The `k3s.yml` playbook run may still be stuck in WSL on the agent install step (press Ctrl-C).
+- CM4 nodes (tpi-node1, tpi-node3): kernel parameters verified via `/proc/cmdline` (cgroup v2, each parameter once).
+- k3s server on tpi-node2 is **crash-looping** (restart counter 772). Root cause: the RK1 Ubuntu image forces cgroup v1 (`systemd.unified_cgroup_hierarchy=0` in `/boot/firmware/ubuntuEnv.txt`), and the kubelet of k3s v1.37.4 refuses to run on cgroup v1. The agents' `503`/`EOF` errors are a consequence.
+- `playbooks/k3s.yml` now removes that parameter on the RK1 nodes and reboots them (new "Prepare Turing RK1 nodes" play), and waits for `/readyz` instead of a port. **Not yet run**: pull the changes in WSL, then run the playbook.
+- No stuck playbook is running in WSL.
 - `K3S_TOKEN` is saved in `~/.k3s-token` in WSL. Reuse it, do not generate a new one.
 - Commit `6a8e32d` (Bob read-only account) and later commits may not be pushed yet. Run `git status` / `git push` on the Windows side.
 
@@ -15,19 +16,16 @@ Status as of 2026-12-21. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 
 ### 1. Fix the k3s server on tpi-node2 (blocking)
 
-- [ ] Stop the stuck playbook (Ctrl-C).
-- [ ] On tpi-node2 collect: `sudo systemctl status k3s --no-pager | head -15`, `sudo systemctl show k3s -p NRestarts,ActiveEnterTimestamp`, `sudo journalctl -u k3s -n 100 --no-pager`, `date; uptime; free -h; df -h /var/lib/rancher`.
-- [ ] Find the first error after the latest `Starting k3s` line and fix the cause. Likely candidates:
-  - crash loop or bad `/etc/rancher/k3s/config.yaml`
-  - wrong clock (RK1 has no battery-backed RTC), so enable NTP
-  - leftover or corrupted datastore (`/var/lib/rancher/k3s/server/db`), safe to reset on a fresh server
-- [ ] Restart the server, then check `ssh ubuntu@tpi-node2 sudo k3s kubectl get nodes`.
+- [x] Stop the stuck playbook (Ctrl-C).
+- [x] Collect diagnostics on tpi-node2 (via the read-only `bob` account).
+- [x] Find the cause: cgroup v1 forced on the RK1 image (see Current state). Clock, disk and memory are fine.
+- [ ] Run `ansible-playbook playbooks/k3s.yml` (fixes the cgroup parameter, reboots tpi-node2 and tpi-node4), then check `ssh ubuntu@tpi-node2 sudo k3s kubectl get nodes`.
 - [ ] Restart the agents if needed: `sudo systemctl restart k3s-agent` on tpi-node1, 3 and 4.
 
 ### 2. Make the playbook more robust
 
-- [ ] Replace the "Wait for the API server" port check in `playbooks/k3s.yml` with a real readiness check (`k3s kubectl get nodes`, or poll `/readyz`), so agents never start against a server that is not ready.
-- [ ] Verify the CM4 kernel parameters: `ansible cm4 -a "cat /proc/cmdline"` (each cgroup parameter once, no `group_enable=cpuset`).
+- [x] Replace the "Wait for the API server" port check in `playbooks/k3s.yml` with a real readiness check (polls `/readyz`).
+- [x] Verify the CM4 kernel parameters (each cgroup parameter once, no `group_enable=cpuset`).
 - [ ] Re-run `ansible-playbook playbooks/k3s.yml` and confirm all 4 nodes are `Ready`.
 
 ### 3. Optional: read-only diagnostic access for Bob

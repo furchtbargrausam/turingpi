@@ -32,6 +32,29 @@
         reboot_timeout: 600
       when: cmdline_params | difference(running_cmdline.stdout.split()) | length > 0
 
+- name: Prepare Turing RK1 nodes (cgroup v2)
+  hosts: rk1
+  become: true
+  tasks:
+    # The Ubuntu image forces cgroup v1; current k3s/kubelet refuses to run on it.
+    - name: Remove the cgroup v1 override from the boot arguments
+      ansible.builtin.replace:
+        path: /boot/firmware/ubuntuEnv.txt
+        regexp: '\s*systemd\.unified_cgroup_hierarchy=0'
+        replace: ''
+        backup: true
+
+    - name: Read the running kernel command line
+      ansible.builtin.command: cat /proc/cmdline
+      register: running_cmdline
+      changed_when: false
+      check_mode: false
+
+    - name: Reboot when the running kernel still uses cgroup v1
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: "'systemd.unified_cgroup_hierarchy=0' in running_cmdline.stdout.split()"
+
 - name: Install k3s server
   hosts: k3s_server
   become: true
@@ -68,10 +91,13 @@
         INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
         INSTALL_K3S_VERSION: "{{ k3s_version }}"
 
-    - name: Wait for the API server
-      ansible.builtin.wait_for:
-        port: "{{ k3s_api_port }}"
-        timeout: 180
+    - name: Wait until the API server is ready
+      ansible.builtin.command: k3s kubectl get --raw=/readyz
+      register: k3s_readyz
+      until: k3s_readyz.rc == 0
+      retries: 36
+      delay: 5
+      changed_when: false
 
   handlers:
     - name: Restart k3s

@@ -44,7 +44,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
 - [ ] Back up the k3s server state (`/var/lib/rancher/k3s/server`) or enable etcd snapshots.
 - [ ] Decide whether to go HA with 3 servers (node2, node4 and one CM4, embedded etcd), or stay with a single server.
-- [ ] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node.
+- [x] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node (see [ansible/README.md](ansible/README.md#kubectl-from-wsl)). `kubectl` v1.37.4 is in `~/.local/bin`.
 
 ## Known notes
 

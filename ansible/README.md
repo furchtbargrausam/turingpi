@@ -59,7 +59,14 @@ chmod 600 ~/.kube/config
 kubectl get nodes -o wide      # expect 4 nodes in Ready
 ```
 
-If `kubectl` is missing, install it from the [Kubernetes docs](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/). A version within one minor of the server is fine.
+If `kubectl` is missing, install it without sudo (use the server version, within one minor is fine):
+
+```bash
+mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/kubectl "https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl"
+chmod +x ~/.local/bin/kubectl
+export PATH="$HOME/.local/bin:$PATH"   # add to ~/.bashrc if not already on the PATH
+```
 
 ## Read-only diagnostic access for Bob
 

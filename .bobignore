@@ -1,0 +1,15 @@
+# OS images, firmware and vendor binaries (also git-ignored)
+cm4/*
+!cm4/README.md
+rk1/
+firmware/
+tpi/
+*.img
+*.img.xz
+*.raw.xz
+*.tpu
+*.exe
+
+# Ansible runtime state
+.ansible/
+*.retry

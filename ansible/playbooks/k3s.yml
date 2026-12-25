@@ -171,3 +171,16 @@
       ansible.builtin.service:
         name: k3s-agent
         state: restarted
+
+# After the agents, because the nodes must be registered before they can be labeled.
+- name: Label nodes by hardware class
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Label the RK1 nodes heavy and the CM4 nodes light
+      ansible.builtin.command: >-
+        k3s kubectl label node {{ item }}
+        node-class={{ 'heavy' if item in groups['rk1'] else 'light' }} --overwrite
+      loop: "{{ groups['rk1'] + groups['cm4'] }}"
+      register: node_class_label
+      changed_when: node_class_label.stdout is search('(?<!not) labeled')

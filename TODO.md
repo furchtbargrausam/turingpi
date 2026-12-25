@@ -42,8 +42,8 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Load balancer: MetalLB (`playbooks/metallb.yml`, pool `192.168.1.50-62`) is installed. A test `LoadBalancer` service got `192.168.1.51` and answered `HTTP/1.1 200 OK` (see [ansible/README.md](ansible/README.md#load-balancer-metallb)).
 - [x] Check that the MetalLB pool does not overlap the router's DHCP range (DHCP is now `192.168.1.20-49`, the pool is `.50-62`).
 - [x] Storage: `playbooks/longhorn.yml` installed Longhorn 1.13.1 on the two RK1 nodes (NVMe formatted and mounted at `/var/lib/longhorn`, 2 replicas). A test PVC and pod on the `longhorn` storage class wrote and read back data (see [ansible/README.md](ansible/README.md#storage-longhorn)).
-- [ ] Re-run `playbooks/longhorn.yml` and confirm `changed=0` on all nodes.
-- [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
+- [x] Re-run `playbooks/longhorn.yml` and confirm `changed=0` on all nodes.
+- [ ] Heavy workloads on the 16 GB RK1s: `playbooks/k3s.yml` now labels the nodes `node-class=heavy` (RK1) and `node-class=light` (CM4). Run it, check `kubectl get nodes -L node-class`, and put `nodeSelector: {node-class: heavy}` on databases and other big pods (see [ansible/README.md](ansible/README.md#node-classes)). No taints on purpose, they would block DaemonSets like the MetalLB speaker.
 - [x] Decide: single server (tpi-node2) on embedded etcd (`cluster-init: true`), more servers can join later.
 - [x] Run `playbooks/k3s.yml` to migrate SQLite to etcd. tpi-node2 has the `etcd` role, all 4 nodes are `Ready`, and `k3s etcd-snapshot save` / `ls` work (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)). The "Unknown flag ... in config.yaml" warnings from `etcd-snapshot` are harmless.
 - [x] Run `playbooks/k3s.yml` once more and confirm `changed=0` (the new restart step must not fire when nothing changed).

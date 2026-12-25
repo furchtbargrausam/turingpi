@@ -68,6 +68,20 @@ chmod +x ~/.local/bin/kubectl
 export PATH="$HOME/.local/bin:$PATH"   # add to ~/.bashrc if not already on the PATH
 ```
 
+## Node classes
+
+`playbooks/k3s.yml` labels the RK1 nodes `node-class=heavy` (16 GB, NVMe) and the CM4 nodes `node-class=light`. Heavy workloads (databases, anything that needs RAM or fast disk) opt in with a `nodeSelector`. There are no taints on purpose, because they would block DaemonSets (for example the MetalLB speaker) and need a toleration in every pod.
+
+```yaml
+spec:
+  nodeSelector:
+    node-class: heavy
+```
+
+```bash
+kubectl get nodes -L node-class
+```
+
 ## Storage (Longhorn)
 
 `local-storage` is disabled in k3s, so `playbooks/longhorn.yml` installs Longhorn on the two RK1 nodes only. It does this in two plays:

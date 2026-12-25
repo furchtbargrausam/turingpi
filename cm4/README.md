@@ -36,14 +36,14 @@ The play has not been run against the nodes yet. Some assumptions about DietPi c
    | `Include /etc/ssh/sshd_config.d/*.conf` | Printed | The play stops at its guard task. Add the `Include` line to `sshd_config`, or skip the SSH hardening |
    | `/boot/config.txt` | File exists | Change the `path` in the play (DietPi may use `/boot/firmware/config.txt`) |
    | `ssh` | `active` | A different service name (for example Dropbear) means SSH hardening does not apply. Adjust the `Reload sshd` handler |
-   | `systemd-timesyncd` | `active` | Another NTP client is in use. Adjust the NTP task and handler, or remove them |
+   | `systemd-timesyncd` | `active` (or `inactive` under `CONFIG_NTP_MODE=2`) | The play enforces `CONFIG_NTP_MODE=4` and starts `systemd-timesyncd`. If another NTP client is in use, adjust the NTP tasks and handler |
    | `systemd-journald` | `active` | Unexpected on DietPi. Check the logging mode (DietPi-RAMlog) |
 
 4. Confirm your public key is in `~dietpi/.ssh/authorized_keys` on both nodes. The play disables password login for SSH.
 
 ## First run
 
-Start with one node and a dry run. Only some changes are simulated faithfully in check mode.
+Start with one node and a dry run. Only some changes are simulated faithfully in check mode (`--check` requires `python3-apt`, which a normal run installs automatically, or install it first with `ansible cm4 -b -m raw -a 'apt-get update && apt-get install -y python3-apt'`).
 
 ```bash
 ansible-playbook playbooks/cm4-baseline.yml --check --diff --limit tpi-node3
@@ -53,7 +53,7 @@ ansible-playbook playbooks/cm4-baseline.yml --limit tpi-node3
 Check the node, then run both:
 
 ```bash
-ssh dietpi@tpi-node3 'cat /etc/timezone; sysctl vm.swappiness; systemctl is-active ssh'
+ssh dietpi@tpi-node3 'cat /etc/timezone; sudo /sbin/sysctl vm.swappiness; sudo systemctl is-active ssh systemd-timesyncd'
 ansible-playbook playbooks/cm4-baseline.yml
 ```
 

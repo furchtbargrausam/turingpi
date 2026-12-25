@@ -27,7 +27,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Replace the "Wait for the API server" port check in `playbooks/k3s.yml` with a real readiness check (polls `/readyz`).
 - [x] Verify the CM4 kernel parameters (each cgroup parameter once, no `group_enable=cpuset`).
 - [x] Re-run `ansible-playbook playbooks/k3s.yml` and confirm all 4 nodes are `Ready`.
-- [ ] Re-run the playbook (now also sets UTC on all nodes) and confirm it is idempotent on a second run (no reboots, no `changed` tasks apart from the install-script download). Then check `ssh dietpi@tpi-node1 date` shows UTC.
+- [x] Re-run the playbook (now also sets UTC on all nodes) and confirm it is idempotent on a second run (no reboots, `changed=0` on all nodes). All 4 nodes show UTC.
 
 ### 3. Optional: read-only diagnostic access for Bob
 

@@ -1,7 +1,8 @@
 # OS images, firmware and vendor binaries (also git-ignored)
 cm4/*
 !cm4/README.md
-rk1/
+rk1/*
+!rk1/README.md
 firmware/
 tpi/
 *.img

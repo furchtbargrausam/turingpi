@@ -17,7 +17,7 @@ Ansible automation and notes for a Turing Pi 2.4 homelab running k3s. See [READM
 
 - `ansible/` - `ansible.cfg`, `inventory/hosts.yml`, `inventory/group_vars/{all,cm4}.yml`, `playbooks/` (`k3s.yml`, `cm4-baseline.yml`, `bob-readonly.yml`, `files/bob-readonly.sudoers`).
 - `scripts/` - helper scripts (`tpi-tmux.sh` opens synchronized SSH panes to all nodes).
-- `cm4/`, `rk1/`, `firmware/`, `tpi/` - OS images, firmware and the `tpi` CLI. Large binaries, git-ignored (only `cm4/README.md` is tracked). Do not read, edit or commit them.
+- `cm4/`, `rk1/`, `firmware/`, `tpi/` - OS images, firmware and the `tpi` CLI. Large binaries, git-ignored (only `cm4/README.md` and `rk1/README.md` are tracked). Do not read, edit or commit them.
 - `OS-OPTIONS.md` - comparison of OS options for a common image on all nodes.
 
 ## Where things run

@@ -36,7 +36,7 @@ To provision or update the complete cluster stack, run the playbooks in this ord
 | 1 | `playbooks/k3s.yml` | Base OS setup (cgroups, UTC), k3s server (embedded etcd), agents, node classes | Reboots nodes if kernel parameters change |
 | 2 | `playbooks/metallb.yml` | MetalLB L2 load balancer (`192.168.1.50-62`) | Installs controller & speakers DaemonSet |
 | 3 | `playbooks/longhorn.yml` | NVMe setup, Longhorn storage class & Synology NAS backups | Mounts `/var/lib/longhorn` on RK1 nodes |
-| 4 | `playbooks/etcd-backup.yml` | On-demand etcd snapshot & sync to WSL | Writes to `~/k3s-snapshots` |
+| 4 | `playbooks/etcd-backup.yml` | On-demand etcd snapshot & copy to the NAS | Writes to `etcd-snapshots` on the `k3s-backup` NFS share |
 | 5 | `playbooks/bob-readonly.yml` | Optional restricted read-only diagnostic account | Sudo whitelist for troubleshooting |
 
 ## Initial Run
@@ -203,11 +203,11 @@ ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot save     # one snapshot now
 ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot ls       # snapshots (also every 12 h, 5 kept)
 ```
 
-Snapshots are in `/var/lib/rancher/k3s/server/db/snapshots` on tpi-node2. They do not survive the loss of that node's disk, so copy them elsewhere now and then. `playbooks/etcd-backup.yml` takes a snapshot and copies all snapshots to `~/k3s-snapshots` in WSL (change `etcd_backup_dir` to use another folder). It does not restart k3s:
+Snapshots are in `/var/lib/rancher/k3s/server/db/snapshots` on tpi-node2. They do not survive the loss of that node's disk, so copy them elsewhere now and then. `playbooks/etcd-backup.yml` takes a snapshot and copies all snapshots to the `etcd-snapshots` folder on the `k3s-backup` NFS share on the NAS, the same share Longhorn backs up to (see [Backups to the Synology NAS](#backups-to-the-synology-nas) for the NAS setup). The play mounts the share on tpi-node2 only while it copies. Snapshots already on the share are skipped, and none are deleted from the share, so prune old ones by hand. The play does not restart k3s:
 
 ```bash
 ansible-playbook playbooks/etcd-backup.yml
-ls -l ~/k3s-snapshots
+ssh ubuntu@tpi-node2 'sudo mount -t nfs4 192.168.9.22:/volume1/k3s-backup /mnt && ls -l /mnt/etcd-snapshots; sudo umount /mnt'
 ```
 
 ## Load balancer (MetalLB)

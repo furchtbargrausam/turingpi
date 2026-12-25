@@ -46,6 +46,11 @@ longhorn_backup_target: nfs://192.168.9.22:/volume1/k3s-backup
 longhorn_backup_cron: "0 3 * * *"
 longhorn_backup_retain: 7
 
+# etcd snapshots (playbooks/etcd-backup.yml) go to the same NAS share, in the
+# etcd-snapshots folder. Keep these in line with longhorn_backup_target.
+etcd_backup_nfs_server: 192.168.9.22
+etcd_backup_nfs_export: /volume1/k3s-backup
+
 # Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
 cmdline_params:
   - cgroup_enable=cpuset

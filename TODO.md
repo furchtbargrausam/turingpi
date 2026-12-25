@@ -9,7 +9,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
   - MetalLB Layer 2 load balancer installed (`192.168.1.50-62` pool).
   - Longhorn 1.13.1 active across both RK1 NVMe disks (`/var/lib/longhorn`, 2 replicas).
   - Longhorn recurring daily backups to Synology NAS NFS share (`192.168.9.22:/volume1/k3s-backup`) verified.
-  - Periodic etcd snapshots syncable via `playbooks/etcd-backup.yml`.
+  - etcd snapshots copied to the NAS share (`etcd-snapshots` folder) via `playbooks/etcd-backup.yml` (not yet run against the NAS, see Next Steps).
   - Node classes configured: `node-class=heavy` (RK1) and `node-class=light` (CM4).
   - Read-only diagnostic access for Bob active and verified.
 - Full setup instructions and operational runbooks are documented in [README.md](README.md) and [ansible/README.md](ansible/README.md).
@@ -30,6 +30,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 
 ## Future / Next Steps
 
+- [ ] Run `playbooks/etcd-backup.yml` once and check that snapshots appear in `etcd-snapshots` on the NAS share; consider pruning old snapshots there.
 - [ ] Deploy Ingress Controller / TLS Certificate Management (e.g. cert-manager).
 - [ ] Deploy cluster monitoring / observability stack (e.g. Prometheus / Grafana).
 - [ ] Deploy initial homelab workloads and services.

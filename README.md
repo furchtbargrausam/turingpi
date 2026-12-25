@@ -123,7 +123,7 @@ Clone into the WSL filesystem, not `/mnt/c`: Ansible ignores `ansible.cfg` in wo
 - **Topology**: Single server on `tpi-node2` with embedded etcd (`cluster-init: true`), agents on `tpi-node1`, `tpi-node3`, and `tpi-node4`.
 - **Load Balancer**: MetalLB in Layer 2 mode (pool `192.168.1.50-62`). Stock `servicelb` is disabled.
 - **Storage**: Longhorn 1.13.1 on RK1 NVMe disks (`/var/lib/longhorn`, 2 replicas). Stock `local-storage` is disabled.
-- **Backups**: Recurring daily Longhorn volume snapshots/backups to Synology NAS NFS share (`192.168.9.22:/volume1/k3s-backup`), plus etcd snapshot sync via Ansible.
+- **Backups**: Recurring daily Longhorn volume snapshots/backups to Synology NAS NFS share (`192.168.9.22:/volume1/k3s-backup`), plus etcd snapshots copied to the same share via Ansible.
 - **Node Classes**: `node-class=heavy` (RK1: 16 GB, NVMe) and `node-class=light` (CM4: 8 GB, eMMC).
 
 ### Playbooks
@@ -135,7 +135,7 @@ Full runbooks, pre-flight checks, and operational verification are documented in
 | `playbooks/k3s.yml` | Base setup (cgroups, UTC), k3s server (etcd) and agents, node labels |
 | `playbooks/metallb.yml` | MetalLB L2 load balancer and IP address pool |
 | `playbooks/longhorn.yml` | NVMe partitioning/mounts, Longhorn storage class, NAS backup target |
-| `playbooks/etcd-backup.yml` | Trigger on-demand etcd snapshot and copy all snapshots to WSL |
+| `playbooks/etcd-backup.yml` | Trigger on-demand etcd snapshot and copy all snapshots to the NAS share |
 | `playbooks/bob-readonly.yml` | Optional restricted read-only diagnostic account for troubleshooting |
 
 

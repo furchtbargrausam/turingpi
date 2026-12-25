@@ -1,13 +1,16 @@
 ---
 # Takes an etcd snapshot on the k3s server and copies all snapshots to the
-# control node (default ~/k3s-snapshots in WSL). Safe to re-run: files that are
-# already copied and unchanged are not copied again. Does not restart k3s.
+# k3s-backup NFS share on the Synology NAS (the share Longhorn backs up to), in
+# the folder etcd_backup_subdir. The share is mounted on the server only while
+# copying. Safe to re-run: snapshots already on the share are not copied again.
+# Does not restart k3s.
 - name: Back up etcd snapshots
   hosts: k3s_server
   become: true
   vars:
-    etcd_backup_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/k3s-snapshots"
     etcd_snapshot_dir: /var/lib/rancher/k3s/server/db/snapshots
+    etcd_backup_mount: /mnt/k3s-backup
+    etcd_backup_subdir: etcd-snapshots
   tasks:
     - name: Take a snapshot now
       ansible.builtin.command: k3s etcd-snapshot save
@@ -19,11 +22,41 @@
         file_type: file
       register: etcd_snapshots
 
-    - name: Copy the snapshots to the control node
-      ansible.builtin.fetch:
-        src: "{{ item.path }}"
-        dest: "{{ etcd_backup_dir }}/{{ item.path | basename }}"
-        flat: true
-      loop: "{{ etcd_snapshots.files }}"
-      loop_control:
-        label: "{{ item.path | basename }}"
+    - name: Copy the snapshots to the NAS
+      block:
+        - name: Create the mount point
+          ansible.builtin.file:
+            path: "{{ etcd_backup_mount }}"
+            state: directory
+            mode: "0755"
+
+        # Fails here, with a clear task name, if the NAS is unreachable or NFSv4 is not enabled.
+        - name: Mount the NAS share
+          ansible.builtin.command: >-
+            mount -t nfs4 {{ etcd_backup_nfs_server }}:{{ etcd_backup_nfs_export }}
+            {{ etcd_backup_mount }}
+          changed_when: true
+
+        - name: Create the snapshot folder on the share
+          ansible.builtin.file:
+            path: "{{ etcd_backup_mount }}/{{ etcd_backup_subdir }}"
+            state: directory
+            mode: "0755"
+
+        # Snapshots never change once written, so existing files are left alone.
+        - name: Copy the snapshots
+          ansible.builtin.copy:
+            src: "{{ item.path }}"
+            dest: "{{ etcd_backup_mount }}/{{ etcd_backup_subdir }}/{{ item.path | basename }}"
+            remote_src: true
+            force: false
+            mode: "0600"
+          loop: "{{ etcd_snapshots.files }}"
+          loop_control:
+            label: "{{ item.path | basename }}"
+      always:
+        - name: Unmount the NAS share
+          ansible.builtin.command: umount {{ etcd_backup_mount }}
+          register: etcd_backup_umount
+          failed_when: false
+          changed_when: etcd_backup_umount.rc == 0

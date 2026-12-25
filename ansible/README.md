@@ -46,6 +46,21 @@ ssh ubuntu@tpi-node2 kubectl get pods -A            # kube-system pods Running (
 
 On the CM4 nodes, `cat /proc/cmdline` should include `cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1`.
 
+## kubectl from WSL
+
+The kubeconfig holds cluster admin credentials. Keep it in `~/.kube/config` in WSL and never commit it. The server writes it with mode `0644` (`write-kubeconfig-mode` in `group_vars/all.yml`), so no sudo is needed.
+
+```bash
+mkdir -p ~/.kube && chmod 700 ~/.kube
+ssh ubuntu@tpi-node2 cat /etc/rancher/k3s/k3s.yaml \
+  | sed 's/127\.0\.0\.1/tpi-node2/' > ~/.kube/config
+chmod 600 ~/.kube/config
+
+kubectl get nodes -o wide      # expect 4 nodes in Ready
+```
+
+If `kubectl` is missing, install it from the [Kubernetes docs](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/). A version within one minor of the server is fine.
+
 ## Read-only diagnostic access for Bob
 
 A separate account `bob` on every node, so diagnostics don't need your own key. It has no password and no group memberships. Its key is restricted (`restrict,pty`, optional `from=`), and its sudo rights are the fixed whitelist in [`playbooks/files/bob-readonly.sudoers`](playbooks/files/bob-readonly.sudoers): `journalctl` for k3s/k3s-agent/kernel, `systemctl status|is-active k3s*`, `ss -ltnp`, `ufw status`. There is deliberately no `kubectl`, because `get secrets` would expose cluster secrets.

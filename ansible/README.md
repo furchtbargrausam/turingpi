@@ -147,7 +147,7 @@ Prepare the NAS once, in DSM:
 
 1. Control Panel > File Services > NFS: enable NFS, and set the maximum NFS protocol to **NFSv4.1**. Longhorn needs NFSv4.
 2. Control Panel > Shared Folder: create a folder named `k3s-backup` (the path becomes `/volume1/k3s-backup`). Turn off the recycle bin for it.
-3. Edit the folder > NFS Permissions > Create: server IP `192.168.1.31/26` (or one rule per node, `.31` to `.34`), privilege Read/Write, Squash **Map all users to admin**, Security `sys`, and allow connections from non-privileged ports.
+3. Edit the folder > NFS Permissions > Create: server IP `192.168.1.0/26` (the network address, not a node address; or one rule per node, `.31` to `.34`), privilege Read/Write, Squash **Map all users to admin**, Security `sys`, and allow connections from non-privileged ports.
 
 Check from a node that the share is visible, then run the playbook:
 

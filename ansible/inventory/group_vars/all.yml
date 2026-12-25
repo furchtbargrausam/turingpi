@@ -1,7 +1,8 @@
 ---
-# Leave empty to follow the channel; pin (e.g. "v1.xx.y+k3s1") once the
-# cluster works so that re-runs are reproducible.
-k3s_version: ""
+# Pinned so that new or rebuilt nodes get the same version as the running
+# cluster. Empty follows k3s_channel. Changing this does not upgrade nodes that
+# already have k3s installed (the install tasks use "creates:").
+k3s_version: "v1.37.4+k3s1"
 k3s_channel: stable
 
 # Shared secret for joining nodes. Never store it in the repo:

@@ -45,7 +45,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
 - [x] Decide: single server (tpi-node2) on embedded etcd (`cluster-init: true`), more servers can join later.
 - [x] Run `playbooks/k3s.yml` to migrate SQLite to etcd. tpi-node2 has the `etcd` role, all 4 nodes are `Ready`, and `k3s etcd-snapshot save` / `ls` work (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)). The "Unknown flag ... in config.yaml" warnings from `etcd-snapshot` are harmless.
-- [ ] Run `playbooks/k3s.yml` once more and confirm `changed=0` (the new restart step must not fire when nothing changed).
+- [x] Run `playbooks/k3s.yml` once more and confirm `changed=0` (the new restart step must not fire when nothing changed).
 - [ ] Copy the etcd snapshots off tpi-node2 now and then (they live on the same disk as the server).
 - [x] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node (see [ansible/README.md](ansible/README.md#kubectl-from-wsl)). `kubectl` v1.37.4 is in `~/.local/bin`.
 

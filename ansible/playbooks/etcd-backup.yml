@@ -1,0 +1,29 @@
+---
+# Takes an etcd snapshot on the k3s server and copies all snapshots to the
+# control node (default ~/k3s-snapshots in WSL). Safe to re-run: files that are
+# already copied and unchanged are not copied again. Does not restart k3s.
+- name: Back up etcd snapshots
+  hosts: k3s_server
+  become: true
+  vars:
+    etcd_backup_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/k3s-snapshots"
+    etcd_snapshot_dir: /var/lib/rancher/k3s/server/db/snapshots
+  tasks:
+    - name: Take a snapshot now
+      ansible.builtin.command: k3s etcd-snapshot save
+      changed_when: true
+
+    - name: List the snapshot files
+      ansible.builtin.find:
+        paths: "{{ etcd_snapshot_dir }}"
+        file_type: file
+      register: etcd_snapshots
+
+    - name: Copy the snapshots to the control node
+      ansible.builtin.fetch:
+        src: "{{ item.path }}"
+        dest: "{{ etcd_backup_dir }}/{{ item.path | basename }}"
+        flat: true
+      loop: "{{ etcd_snapshots.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"

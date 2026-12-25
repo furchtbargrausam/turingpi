@@ -10,7 +10,8 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - The server had been crash-looping because the RK1 Ubuntu image forces cgroup v1 (`systemd.unified_cgroup_hierarchy=0` in `/boot/firmware/ubuntuEnv.txt`), which the k3s kubelet refuses. `playbooks/k3s.yml` now removes that parameter and reboots the RK1 nodes (play "Prepare Turing RK1 nodes"), and waits for `/readyz` instead of a port.
 - The read-only `bob` account is active on all nodes (step 3). Remove it when diagnostics are no longer needed.
 - `K3S_TOKEN` is saved in `~/.k3s-token` in WSL. Reuse it, do not generate a new one.
-- Commits since `59e02a9` (RK1 cgroup fix, FAT backup fix) may not be pushed yet. Run `git status` / `git push` on the Windows side.
+- Installed on top: embedded etcd with snapshots, MetalLB (`192.168.1.50-62`), Longhorn on the two RK1 NVMe disks, and `node-class` labels (see step 4).
+- Unpushed commits may be waiting. Run `git status` / `git push` on the Windows side.
 
 ## Next steps
 
@@ -47,7 +48,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Decide: single server (tpi-node2) on embedded etcd (`cluster-init: true`), more servers can join later.
 - [x] Run `playbooks/k3s.yml` to migrate SQLite to etcd. tpi-node2 has the `etcd` role, all 4 nodes are `Ready`, and `k3s etcd-snapshot save` / `ls` work (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)). The "Unknown flag ... in config.yaml" warnings from `etcd-snapshot` are harmless.
 - [x] Run `playbooks/k3s.yml` once more and confirm `changed=0` (the new restart step must not fire when nothing changed).
-- [ ] Copy the etcd snapshots off tpi-node2 now and then (they live on the same disk as the server).
+- [ ] Copy the etcd snapshots off tpi-node2 now and then (they live on the same disk as the server): run `ansible-playbook playbooks/etcd-backup.yml` in WSL and check `ls -l ~/k3s-snapshots` (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)).
 - [x] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node (see [ansible/README.md](ansible/README.md#kubectl-from-wsl)). `kubectl` v1.37.4 is in `~/.local/bin`.
 
 ## Known notes

@@ -156,14 +156,12 @@ ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot save     # one snapshot now
 ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot ls       # snapshots (also every 12 h, 5 kept)
 ```
 
-Snapshots are in `/var/lib/rancher/k3s/server/db/snapshots` on tpi-node2. They do not survive the loss of that node's disk, so copy them elsewhere now and then:
+Snapshots are in `/var/lib/rancher/k3s/server/db/snapshots` on tpi-node2. They do not survive the loss of that node's disk, so copy them elsewhere now and then. `playbooks/etcd-backup.yml` takes a snapshot and copies all snapshots to `~/k3s-snapshots` in WSL (change `etcd_backup_dir` to use another folder). It does not restart k3s:
 
 ```bash
-mkdir -p ~/k3s-snapshots
-scp 'ubuntu@tpi-node2:/var/lib/rancher/k3s/server/db/snapshots/*' ~/k3s-snapshots/
+ansible-playbook playbooks/etcd-backup.yml
+ls -l ~/k3s-snapshots
 ```
-
-If the scp is denied (the directory is root-only), run `sudo k3s etcd-snapshot save --dir /tmp/snap` on the node and copy that, or tell me and I'll add a playbook task.
 
 ## Load balancer (MetalLB)
 

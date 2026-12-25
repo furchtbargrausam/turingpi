@@ -40,6 +40,11 @@ longhorn_chart_version: "1.13.1"
 longhorn_replica_count: 2
 longhorn_disk: /dev/nvme0n1
 longhorn_data_path: /var/lib/longhorn
+# Backups go to an NFSv4 share on the Synology NAS (see ansible/README.md). A
+# daily backup job covers every volume, and the last longhorn_backup_retain are kept.
+longhorn_backup_target: nfs://diskstation.home.shah.ch:/volume1/k3s-backup
+longhorn_backup_cron: "0 3 * * *"
+longhorn_backup_retain: 7
 
 # Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
 cmdline_params:

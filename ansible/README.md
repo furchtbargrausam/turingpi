@@ -139,6 +139,36 @@ kubectl logs lh-test                        # expect: ok
 kubectl delete pod,pvc lh-test
 ```
 
+### Backups to the Synology NAS
+
+Longhorn replicas are not backups. `playbooks/longhorn.yml` also sets the backup target (`longhorn_backup_target`) to an NFS share on the NAS and creates a recurring job `daily-backup` (`longhorn_backup_cron`, keeps `longhorn_backup_retain` backups). The job is in the `default` group, so it covers every volume that has no recurring jobs of its own.
+
+Prepare the NAS once, in DSM:
+
+1. Control Panel > File Services > NFS: enable NFS, and set the maximum NFS protocol to **NFSv4.1**. Longhorn needs NFSv4.
+2. Control Panel > Shared Folder: create a folder named `k3s-backup` (the path becomes `/volume1/k3s-backup`). Turn off the recycle bin for it.
+3. Edit the folder > NFS Permissions > Create: server IP `192.168.1.31/26` (or one rule per node, `.31` to `.34`), privilege Read/Write, Squash **Map all users to admin**, Security `sys`, and allow connections from non-privileged ports.
+
+Check from a node that the share is visible, then run the playbook:
+
+```bash
+ssh ubuntu@tpi-node2 showmount -e diskstation.home.shah.ch
+ansible-playbook playbooks/longhorn.yml --syntax-check
+ansible-playbook playbooks/longhorn.yml
+kubectl -n longhorn-system get backuptargets      # AVAILABLE should be true
+kubectl -n longhorn-system get recurringjobs
+```
+
+If the host name does not resolve inside the cluster, use the NAS IP in `longhorn_backup_target`. Do not set a retention policy on the share itself, Longhorn manages the backup files.
+
+Test a backup and a restore with a throwaway volume (create it as in the test above, write data, then):
+
+```bash
+kubectl -n longhorn-system get volumes             # note the volume name (pvc-...)
+```
+
+In the Longhorn UI (or with a `Backup` resource) create a backup of that volume, then restore it into a new volume and read the data back. The UI is not exposed yet, so use `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80` and open `http://localhost:8080` from a machine that can run `kubectl`.
+
 ## etcd and snapshots
 
 The server uses embedded etcd (`cluster-init: true` in `group_vars/all.yml`). The first run after this change migrates the SQLite data and restarts k3s once, so the API is unavailable for a short time. Workloads keep running on the agents. Run the playbook from WSL:

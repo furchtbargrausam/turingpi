@@ -94,6 +94,8 @@
       defaultSettings:
         createDefaultDiskLabeledNodes: true
         systemManagedComponentsNodeSelector: "node.longhorn.io/create-default-disk:true"
+      defaultBackupStore:
+        backupTarget: "{{ longhorn_backup_target }}"
       longhornManager:
         nodeSelector: "{{ longhorn_selector }}"
       longhornGlobalManager:
@@ -147,3 +149,34 @@
       retries: 12
       delay: 5
       changed_when: false
+
+    # Fails here, with a clear task name, if the NAS is unreachable or NFSv4 is not enabled.
+    - name: Wait until the backup target is available
+      ansible.builtin.command: >-
+        k3s kubectl -n longhorn-system get backuptargets.longhorn.io default
+        -o jsonpath={.status.available}
+      register: longhorn_backup_available
+      until: longhorn_backup_available.stdout == 'true'
+      retries: 12
+      delay: 10
+      changed_when: false
+
+    # The "default" group applies to every volume that has no recurring jobs of its own.
+    - name: Apply the daily backup job
+      ansible.builtin.command: k3s kubectl apply -f -
+      args:
+        stdin: |
+          apiVersion: longhorn.io/v1beta2
+          kind: RecurringJob
+          metadata:
+            name: daily-backup
+            namespace: longhorn-system
+          spec:
+            task: backup
+            cron: "{{ longhorn_backup_cron }}"
+            retain: {{ longhorn_backup_retain }}
+            concurrency: 1
+            groups:
+              - default
+      register: longhorn_backup_job
+      changed_when: "'created' in longhorn_backup_job.stdout or 'configured' in longhorn_backup_job.stdout"

@@ -31,8 +31,10 @@ Ansible automation and notes for a Turing Pi 2.4 homelab running k3s. See [READM
 - Playbooks and inventory are YAML with 2-space indentation. Keep `group_vars/` next to the inventory (`ansible/inventory/group_vars/`), or variables are not loaded.
 - Line endings are LF (`.gitattributes`: `text=auto eol=lf`). Keep shell scripts and sudoers files LF.
 - Commit messages use Conventional Commits with a scope (`feat(ansible): ...`, `fix(ansible): ...`, `docs(cm4): ...`).
+- Bob may commit changes locally. Pushing (and fetching or pulling) is the user's job: do not run remote git operations, and tell the user when commits are waiting to be pushed.
 - Update [TODO.md](TODO.md) when the state of the cluster or the playbooks changes.
 - Documentation is plain English, short sentences, commands in fenced code blocks.
+- Write temporary files (scratch scripts, commit messages, test output) to `.bob/tmp/` in this project, never to the OS or user temp directory. `.bob/` is git-ignored.
 
 ## Things to watch
 

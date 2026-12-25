@@ -41,7 +41,8 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Pin `k3s_version` in `ansible/inventory/group_vars/all.yml` for reproducible re-runs (`v1.37.4+k3s1`).
 - [x] Load balancer: MetalLB (`playbooks/metallb.yml`, pool `192.168.1.50-62`) is installed. A test `LoadBalancer` service got `192.168.1.51` and answered `HTTP/1.1 200 OK` (see [ansible/README.md](ansible/README.md#load-balancer-metallb)).
 - [x] Check that the MetalLB pool does not overlap the router's DHCP range (DHCP is now `192.168.1.20-49`, the pool is `.50-62`).
-- [ ] Storage: `playbooks/longhorn.yml` (Longhorn 1.13.1 on the two RK1 nodes, NVMe formatted and mounted at `/var/lib/longhorn`) is written. Run it and test with a PVC (see [ansible/README.md](ansible/README.md#storage-longhorn)). If `modprobe iscsi_tcp` fails, the RK1 kernel lacks the module.
+- [x] Storage: `playbooks/longhorn.yml` installed Longhorn 1.13.1 on the two RK1 nodes (NVMe formatted and mounted at `/var/lib/longhorn`, 2 replicas). A test PVC and pod on the `longhorn` storage class wrote and read back data (see [ansible/README.md](ansible/README.md#storage-longhorn)).
+- [ ] Re-run `playbooks/longhorn.yml` and confirm `changed=0` on all nodes.
 - [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
 - [x] Decide: single server (tpi-node2) on embedded etcd (`cluster-init: true`), more servers can join later.
 - [x] Run `playbooks/k3s.yml` to migrate SQLite to etcd. tpi-node2 has the `etcd` role, all 4 nodes are `Ready`, and `k3s etcd-snapshot save` / `ls` work (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)). The "Unknown flag ... in config.yaml" warnings from `etcd-snapshot` are harmless.

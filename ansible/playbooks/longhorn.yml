@@ -1,0 +1,149 @@
+---
+# Installs Longhorn on the two RK1 nodes (replaces the disabled local-storage).
+# Run after playbooks/k3s.yml. Longhorn only runs on nodes that carry the label
+# in longhorn_selector, so the CM4 nodes stay free of it.
+- name: Prepare the RK1 nodes for Longhorn
+  hosts: rk1
+  become: true
+  tasks:
+    # First, so a missing kernel module fails the play before the disk is touched.
+    - name: Load the iSCSI kernel module now and at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/longhorn.conf
+        content: "iscsi_tcp\n"
+        mode: "0644"
+
+    - name: Check that the iSCSI kernel module loads
+      ansible.builtin.command: modprobe iscsi_tcp
+      changed_when: false
+
+    - name: Install open-iscsi and nfs-common
+      ansible.builtin.apt:
+        name:
+          - open-iscsi
+          - nfs-common
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    # multipathd claims the block devices that Longhorn creates.
+    - name: Stop and disable multipathd
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - multipathd.service
+        - multipathd.socket
+
+    - name: Enable and start iscsid
+      ansible.builtin.systemd:
+        name: iscsid
+        state: started
+        enabled: true
+
+    # blkid -p reads the disk itself: rc 2 means no filesystem and no partition table.
+    - name: Probe the NVMe disk
+      ansible.builtin.command: blkid -p -o export {{ longhorn_disk }}
+      register: longhorn_disk_probe
+      changed_when: false
+      failed_when: longhorn_disk_probe.rc not in [0, 2]
+      check_mode: false
+
+    - name: Refuse to touch a disk that holds something else
+      ansible.builtin.assert:
+        that: longhorn_disk_probe.rc == 2 or 'LABEL=longhorn' in longhorn_disk_probe.stdout
+        fail_msg: "{{ longhorn_disk }} is not empty and is not the Longhorn disk. Check it by hand."
+
+    - name: Create the ext4 filesystem on an empty disk
+      ansible.builtin.command: mkfs.ext4 -L longhorn {{ longhorn_disk }}
+      when: longhorn_disk_probe.rc == 2
+
+    - name: Create the Longhorn data directory
+      ansible.builtin.file:
+        path: "{{ longhorn_data_path }}"
+        state: directory
+        mode: "0755"
+
+    - name: Mount the Longhorn disk at boot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^LABEL=longhorn\s'
+        line: "LABEL=longhorn {{ longhorn_data_path }} ext4 defaults,noatime,nofail 0 2"
+
+    - name: Check whether the Longhorn disk is mounted
+      ansible.builtin.command: findmnt -rn {{ longhorn_data_path }}
+      register: longhorn_mounted
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Mount the Longhorn disk
+      ansible.builtin.command: mount {{ longhorn_data_path }}
+      when: longhorn_mounted.rc != 0
+
+- name: Install Longhorn
+  hosts: k3s_server
+  become: true
+  vars:
+    longhorn_selector:
+      node.longhorn.io/create-default-disk: "true"
+    longhorn_values:
+      persistence:
+        defaultClassReplicaCount: "{{ longhorn_replica_count }}"
+      defaultSettings:
+        createDefaultDiskLabeledNodes: true
+        systemManagedComponentsNodeSelector: "node.longhorn.io/create-default-disk:true"
+      longhornManager:
+        nodeSelector: "{{ longhorn_selector }}"
+      longhornGlobalManager:
+        nodeSelector: "{{ longhorn_selector }}"
+      longhornDriver:
+        nodeSelector: "{{ longhorn_selector }}"
+      longhornUI:
+        nodeSelector: "{{ longhorn_selector }}"
+  tasks:
+    - name: Label the RK1 nodes for Longhorn
+      ansible.builtin.command: >-
+        k3s kubectl label node {{ item }}
+        node.longhorn.io/create-default-disk=true --overwrite
+      loop: "{{ groups['rk1'] }}"
+      register: longhorn_label
+      changed_when: longhorn_label.stdout is search('(?<!not) labeled')
+
+    # k3s deploys every HelmChart file in this directory with its built-in helm controller.
+    - name: Write the Longhorn HelmChart
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/server/manifests/longhorn.yaml
+        mode: "0644"
+        content: |
+          apiVersion: helm.cattle.io/v1
+          kind: HelmChart
+          metadata:
+            name: longhorn
+            namespace: kube-system
+          spec:
+            repo: https://charts.longhorn.io
+            chart: longhorn
+            version: "{{ longhorn_chart_version }}"
+            targetNamespace: longhorn-system
+            createNamespace: true
+            valuesContent: |-
+              {{ longhorn_values | to_nice_yaml(indent=2) | indent(4) }}
+
+    # The helm controller needs a moment to create the namespace and pull the images.
+    - name: Wait until the Longhorn manager runs on all RK1 nodes
+      ansible.builtin.command: k3s kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=30s
+      register: longhorn_rollout
+      until: longhorn_rollout.rc == 0
+      retries: 40
+      delay: 15
+      changed_when: false
+
+    - name: Wait until the Longhorn storage class exists
+      ansible.builtin.command: k3s kubectl get storageclass longhorn
+      register: longhorn_sc
+      until: longhorn_sc.rc == 0
+      retries: 12
+      delay: 5
+      changed_when: false

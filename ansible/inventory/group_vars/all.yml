@@ -33,6 +33,14 @@ k3s_server_config:
 metallb_version: v0.16.2
 metallb_address_pool: 192.168.1.50-192.168.1.62
 
+# Longhorn (playbooks/longhorn.yml), only on the RK1 nodes. The NVMe disk is
+# formatted ext4 when empty (the play refuses to touch a disk that holds
+# anything else) and mounted at longhorn_data_path. Two replicas, one per RK1.
+longhorn_chart_version: "1.13.1"
+longhorn_replica_count: 2
+longhorn_disk: /dev/nvme0n1
+longhorn_data_path: /var/lib/longhorn
+
 # Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
 cmdline_params:
   - cgroup_enable=cpuset

@@ -68,6 +68,63 @@ chmod +x ~/.local/bin/kubectl
 export PATH="$HOME/.local/bin:$PATH"   # add to ~/.bashrc if not already on the PATH
 ```
 
+## Storage (Longhorn)
+
+`local-storage` is disabled in k3s, so `playbooks/longhorn.yml` installs Longhorn on the two RK1 nodes only. It does this in two plays:
+
+1. On the RK1 nodes: loads `iscsi_tcp`, installs `open-iscsi` and `nfs-common`, disables `multipathd` (it grabs Longhorn's block devices), and starts `iscsid`. It formats the empty NVMe disk (`longhorn_disk`) as ext4 with the label `longhorn` and mounts it at `/var/lib/longhorn`. **This erases the disk if it is empty and refuses to touch it if it holds anything else.** The eMMC root disk is not used for volumes.
+2. On the server: labels the RK1 nodes with `node.longhorn.io/create-default-disk=true` and writes a `HelmChart` into `/var/lib/rancher/k3s/server/manifests/`. The built-in k3s helm controller installs it, so no `helm` binary is needed.
+
+Longhorn components and disks exist only on the labeled nodes. The default storage class `longhorn` keeps 2 replicas (one per RK1). A pod that uses a Longhorn volume must therefore run on tpi-node2 or tpi-node4 (set `nodeSelector` on the pod).
+
+```bash
+ansible-playbook playbooks/longhorn.yml --syntax-check
+ansible-playbook playbooks/longhorn.yml     # the first run pulls images, allow 5-10 minutes
+
+kubectl -n longhorn-system get pods -o wide
+kubectl get storageclass                    # longhorn (default)
+ssh ubuntu@tpi-node2 df -h /var/lib/longhorn
+```
+
+Test with a throwaway volume, then remove it:
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lh-test
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lh-test
+spec:
+  nodeSelector:
+    node.longhorn.io/create-default-disk: "true"
+  containers:
+    - name: busybox
+      image: busybox
+      command: ["sh", "-c", "echo ok > /data/test && cat /data/test && sleep 3600"]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: lh-test
+EOF
+kubectl wait --for=condition=Ready pod/lh-test --timeout=180s
+kubectl logs lh-test                        # expect: ok
+kubectl delete pod,pvc lh-test
+```
+
 ## etcd and snapshots
 
 The server uses embedded etcd (`cluster-init: true` in `group_vars/all.yml`). The first run after this change migrates the SQLite data and restarts k3s once, so the API is unavailable for a short time. Workloads keep running on the agents. Run the playbook from WSL:

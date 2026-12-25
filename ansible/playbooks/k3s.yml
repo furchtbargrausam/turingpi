@@ -42,7 +42,6 @@
         path: /boot/firmware/ubuntuEnv.txt
         regexp: '\s*systemd\.unified_cgroup_hierarchy=0'
         replace: ''
-        backup: true
 
     - name: Read the running kernel command line
       ansible.builtin.command: cat /proc/cmdline

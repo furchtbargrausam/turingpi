@@ -73,3 +73,19 @@ ansible-playbook playbooks/bob-readonly.yml -e bob_state=absent
 ```
 
 Sudo only matches the exact command lines in the whitelist, so always use the same arguments (`--no-pager -n 100 -u k3s`).
+
+### Using your personal key next to the Bob agent
+
+Each `ssh-agent` is its own process with its own socket, and a shell uses the one that `SSH_AUTH_SOCK` points to. You can therefore run a personal agent in the same WSL session without touching the Bob agent:
+
+```bash
+eval "$(ssh-agent -a ~/.ssh/personal-agent.sock)"
+ssh-add ~/.ssh/id_ed25519          # your personal key
+```
+
+- Always use a different socket path. Running `ssh-agent -a` on `~/.ssh/bob-agent.sock` replaces the Bob agent.
+- Check which agent a shell uses: `echo $SSH_AUTH_SOCK; ssh-add -l`. Switch back to Bob with `export SSH_AUTH_SOCK=~/.ssh/bob-agent.sock`.
+- Run `ansible-playbook` with `SSH_AUTH_SOCK` pointing at your personal agent. The Bob key is only authorized for the `bob` user, not for `ubuntu` or `dietpi`.
+- Bob always sets `SSH_AUTH_SOCK=~/.ssh/bob-agent.sock` explicitly, so it never uses your personal agent.
+- Stop an agent with `SSH_AGENT_PID=<pid> ssh-agent -k` (without `SSH_AGENT_PID`, `ssh-agent -k` stops the agent of the current shell).
+

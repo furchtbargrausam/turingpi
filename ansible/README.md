@@ -159,7 +159,7 @@ kubectl -n longhorn-system get backuptargets      # AVAILABLE should be true
 kubectl -n longhorn-system get recurringjobs
 ```
 
-If the host name does not resolve inside the cluster, use the NAS IP in `longhorn_backup_target`. Do not set a retention policy on the share itself, Longhorn manages the backup files.
+`longhorn_backup_target` uses the NAS IP, not its host name: the Longhorn manager pods mount the share from inside the cluster, and they could not resolve `diskstation.home.shah.ch` (the nodes could). Give the NAS a fixed address (DHCP reservation) so the IP does not change. Do not set a retention policy on the share itself, Longhorn manages the backup files.
 
 Test a backup and a restore with a throwaway volume (create it as in the test above, write data, then):
 

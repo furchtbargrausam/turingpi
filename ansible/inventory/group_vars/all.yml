@@ -42,7 +42,7 @@ longhorn_disk: /dev/nvme0n1
 longhorn_data_path: /var/lib/longhorn
 # Backups go to an NFSv4 share on the Synology NAS (see ansible/README.md). A
 # daily backup job covers every volume, and the last longhorn_backup_retain are kept.
-longhorn_backup_target: nfs://diskstation.home.shah.ch:/volume1/k3s-backup
+longhorn_backup_target: nfs://192.168.9.22:/volume1/k3s-backup
 longhorn_backup_cron: "0 3 * * *"
 longhorn_backup_retain: 7
 

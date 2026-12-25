@@ -1,0 +1,335 @@
+---
+# Reflashes the nodes with a fresh OS image that sets itself up on first boot.
+# DESTRUCTIVE: everything on the eMMC of the selected nodes is erased. Use
+# --limit to select nodes. Run from the WSL control node, see ansible/README.md.
+#
+# Per node (one after the other, because the BMC SD card is small):
+#   1. unpack the image from cm4/ or rk1/ and write the node's identity into its
+#      FAT boot partition (hostname + SSH key), without root (mtools)
+#   2. copy it to the BMC SD card, write it with "tpi flash -l", power cycle
+#   3. wait until the node answers SSH with your key
+# Afterwards run playbooks/site.yml (or use playbooks/rebuild.yml for both).
+#
+# Optional: -e wipe_nvme=true  erases the RK1 NVMe signature, so that longhorn.yml
+#                              formats the disk again (all Longhorn data is lost).
+- name: Check prerequisites
+  hosts: all
+  gather_facts: false
+  run_once: true
+  vars_prompt:
+    - name: confirm_flash
+      prompt: "This ERASES the selected nodes (all nodes without --limit). Type 'flash' to continue"
+      private: false
+  tasks:
+    - name: Check the prerequisites on the control node
+      delegate_to: localhost
+      block:
+        - name: Check that the confirmation was given
+          ansible.builtin.assert:
+            that: confirm_flash == 'flash'
+            fail_msg: "Not confirmed. Nothing was changed."
+
+        - name: Check that this is not a check-mode run
+          ansible.builtin.assert:
+            that: not ansible_check_mode
+            fail_msg: "flash-nodes.yml cannot run in check mode."
+
+        # The server holds the cluster state. If it is reflashed, the agents would
+        # keep the old certificates, so the whole cluster is rebuilt together.
+        - name: Check that reflashing the k3s server includes every node
+          ansible.builtin.assert:
+            that: groups['all'] | difference(ansible_play_hosts_all) | length == 0
+            fail_msg: >-
+              {{ groups['k3s_server'][0] }} is the k3s server. Reflash it only together
+              with all other nodes (no --limit), or reflash single agents instead.
+          when: groups['k3s_server'][0] in ansible_play_hosts_all
+
+        - name: Check that the public key is not a private key
+          ansible.builtin.assert:
+            that:
+              - node_ssh_pubkey | length > 0
+              - "'PRIVATE KEY' not in node_ssh_pubkey"
+            fail_msg: "{{ node_ssh_pubkey_file }} must be an SSH public key."
+
+        - name: Look for the tools that edit the images
+          ansible.builtin.command: which {{ item }}
+          loop: [xz, sfdisk, mcopy, mdir, mtype, ssh, ssh-keygen]
+          changed_when: false
+          register: flash_tools
+          failed_when: false
+
+        - name: Fail with the missing tools
+          ansible.builtin.fail:
+            msg: >-
+              Missing: {{ flash_tools.results | selectattr('rc', 'ne', 0) | map(attribute='item') | join(', ') }}.
+              Install with: sudo apt install mtools xz-utils fdisk openssh-client
+          when: flash_tools.results | selectattr('rc', 'ne', 0) | list | length > 0
+
+        - name: Check SSH key login to the BMC and the tpi tool
+          ansible.builtin.command: "{{ bmc_ssh }} 'command -v tpi'"
+          changed_when: false
+
+        - name: Create the image directory on the BMC SD card
+          ansible.builtin.command: "{{ bmc_ssh }} 'mkdir -p {{ bmc_image_dir }}'"
+          changed_when: false
+
+- name: Reflash the nodes
+  hosts: all
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  environment:
+    MTOOLS_SKIP_CHECK: "1"
+  vars:
+    build_dir: "{{ flash_image_dir }}/build"
+    base_img: "{{ build_dir }}/base.img"
+    node_img: "{{ build_dir }}/{{ inventory_hostname }}.img"
+    remote_img: "{{ bmc_image_dir }}/{{ inventory_hostname }}.img"
+    src_xz: "{{ flash_image_dir }}/{{ flash_image_file }}"
+  tasks:
+    - name: Prepare the image and flash the node
+      delegate_to: localhost
+      block:
+        - name: Check whether the OS image is present
+          ansible.builtin.stat:
+            path: "{{ src_xz }}"
+          register: src_stat
+
+        # The checksum file is published next to the image.
+        - name: Download the OS image
+          ansible.builtin.get_url:
+            url: "{{ flash_image_url }}"
+            dest: "{{ src_xz }}"
+            checksum: "sha256:{{ flash_image_url }}.sha256"
+            mode: "0644"
+          when: not src_stat.stat.exists and flash_image_url | length > 0
+
+        - name: Check the OS image again
+          ansible.builtin.stat:
+            path: "{{ src_xz }}"
+          register: src_check
+
+        - name: Check that the OS image is present
+          ansible.builtin.assert:
+            that: src_check.stat.exists
+            fail_msg: "{{ src_xz }} is missing. Copy {{ flash_image_file }} there."
+
+        - name: Create the build directory
+          ansible.builtin.file:
+            path: "{{ build_dir }}"
+            state: directory
+            mode: "0755"
+
+        # Shared by all nodes of one type. Delete build/ to unpack again.
+        - name: Unpack the image once
+          ansible.builtin.shell: xz -dc "{{ src_xz }}" > "{{ base_img }}.part" && mv "{{ base_img }}.part" "{{ base_img }}"
+          args:
+            creates: "{{ base_img }}"
+
+        - name: Copy the image for this node
+          ansible.builtin.command: cp --sparse=always "{{ base_img }}" "{{ node_img }}"
+          changed_when: true
+
+        - name: Read the partition table
+          ansible.builtin.command: sfdisk --json "{{ node_img }}"
+          register: flash_sfdisk
+          changed_when: false
+
+        - name: Find the FAT boot partition (the first partition)
+          ansible.builtin.set_fact:
+            boot_part: "{{ node_img }}@@{{ (flash_sfdisk.stdout | from_json).partitiontable.partitions[0].start * 512 }}"
+
+        - name: List the boot partition
+          ansible.builtin.command: 'mdir -i "{{ boot_part }}" ::'
+          register: flash_mdir
+          changed_when: false
+
+        # DietPi sets itself up from dietpi.txt on first boot.
+        - name: Write the identity into dietpi.txt
+          when: inventory_hostname in groups['cm4']
+          block:
+            - name: Copy dietpi.txt out of the image
+              ansible.builtin.command: mcopy -n -i "{{ boot_part }}" ::dietpi.txt "{{ build_dir }}/{{ inventory_hostname }}.dietpi.txt"
+              changed_when: true
+
+            - name: Apply the DietPi settings
+              ansible.builtin.lineinfile:
+                path: "{{ build_dir }}/{{ inventory_hostname }}.dietpi.txt"
+                regexp: "^#?{{ item.key }}="
+                line: "{{ item.key }}={{ item.value | join(' ') if item.value is sequence and item.value is not string else item.value }}"
+              loop: "{{ dietpi_settings | dict2items }}"
+              loop_control:
+                label: "{{ item.key }}"
+
+            - name: Copy dietpi.txt back into the image
+              ansible.builtin.command: mcopy -o -i "{{ boot_part }}" "{{ build_dir }}/{{ inventory_hostname }}.dietpi.txt" ::dietpi.txt
+              changed_when: true
+
+            - name: Check the hostname in the image
+              ansible.builtin.command: mtype -i "{{ boot_part }}" ::dietpi.txt
+              register: flash_check
+              changed_when: false
+              failed_when: "'AUTO_SETUP_NET_HOSTNAME=' ~ inventory_hostname not in flash_check.stdout"
+
+        # The Ubuntu image reads cloud-init data from the FAT partition labelled
+        # system-boot. The ubuntu user and its passwordless sudo come from the
+        # image's own cloud.cfg, user-data adds the hostname and the SSH key.
+        - name: Write the identity into cloud-init user-data
+          when: inventory_hostname in groups['rk1']
+          block:
+            - name: Check that the boot partition is labelled system-boot
+              ansible.builtin.assert:
+                that: "'system-boot' in flash_mdir.stdout"
+                fail_msg: "The first partition is not labelled system-boot, so cloud-init would ignore user-data."
+
+            - name: Write user-data and meta-data
+              ansible.builtin.copy:
+                dest: "{{ build_dir }}/{{ inventory_hostname }}.{{ item.name }}"
+                content: "{{ item.content }}"
+                mode: "0644"
+              loop:
+                - name: user-data
+                  content: |
+                    #cloud-config
+                    hostname: {{ inventory_hostname }}
+                    manage_etc_hosts: true
+                    ssh_pwauth: false
+                    ssh_authorized_keys:
+                      - {{ node_ssh_pubkey }}
+                - name: meta-data
+                  content: |
+                    instance-id: {{ inventory_hostname }}
+              loop_control:
+                label: "{{ item.name }}"
+
+            - name: Copy user-data and meta-data into the image
+              ansible.builtin.command: mcopy -o -i "{{ boot_part }}" "{{ build_dir }}/{{ inventory_hostname }}.{{ item }}" ::{{ item }}
+              loop: [user-data, meta-data]
+              changed_when: true
+
+            - name: Check the hostname in the image
+              ansible.builtin.command: mtype -i "{{ boot_part }}" ::user-data
+              register: flash_check
+              changed_when: false
+              failed_when: "'hostname: ' ~ inventory_hostname not in flash_check.stdout"
+
+        - name: Remove an old image from the BMC SD card and read the free space
+          ansible.builtin.shell: set -o pipefail; {{ bmc_ssh }} 'rm -f {{ remote_img }}; df -Pk {{ bmc_image_dir }}' | awk 'NR==2 {print $4}'
+          args:
+            executable: /bin/bash
+          register: bmc_free_kb
+          changed_when: false
+
+        - name: Get the size of the node image
+          ansible.builtin.stat:
+            path: "{{ node_img }}"
+          register: node_img_stat
+
+        - name: Check that the image fits on the SD card
+          ansible.builtin.assert:
+            that: bmc_free_kb.stdout | int * 1024 > node_img_stat.stat.size
+            fail_msg: >-
+              {{ node_img_stat.stat.size // 1048576 }} MiB needed, {{ bmc_free_kb.stdout | int // 1024 }} MiB free
+              on the BMC SD card ({{ bmc_image_dir }}). Remove old images from it, or check that it is mounted.
+
+        - name: Copy the image to the BMC SD card
+          ansible.builtin.shell: "{{ bmc_ssh }} 'cat > {{ remote_img }}' < \"{{ node_img }}\""
+          args:
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Check the size of the copied image
+          ansible.builtin.command: "{{ bmc_ssh }} 'wc -c < {{ remote_img }}'"
+          register: remote_size
+          changed_when: false
+          failed_when: remote_size.stdout | trim | int != node_img_stat.stat.size
+
+        # The slow step: roughly 10 to 60 minutes, depending on the image.
+        - name: Write the image to the node
+          ansible.builtin.command: "{{ bmc_ssh }} 'tpi flash -n {{ tpi_node }} -l -i {{ remote_img }}'"
+          async: 7200
+          poll: 30
+          changed_when: true
+
+        - name: Power cycle the node
+          ansible.builtin.command: "{{ bmc_ssh }} 'tpi power -n {{ tpi_node }} off; sleep 5; tpi power -n {{ tpi_node }} on'"
+          changed_when: true
+
+        # The new image has new SSH host keys. A stale entry would block the login.
+        - name: Forget the old SSH host keys
+          ansible.builtin.shell: |
+            ssh-keygen -R {{ inventory_hostname }}
+            ip=$(getent hosts {{ inventory_hostname }} | awk '{print $1}')
+            [ -z "$ip" ] || ssh-keygen -R "$ip"
+            true
+          args:
+            executable: /bin/bash
+          changed_when: false
+
+        # The old node object and its password secret would make the new node be
+        # rejected as a duplicate. Best effort: the server may be down.
+        - name: Remove the node from the cluster, if the server is not reflashed
+          ansible.builtin.command: "{{ item }}"
+          loop:
+            - k3s kubectl delete node {{ inventory_hostname }} --ignore-not-found --timeout=60s
+            - k3s kubectl -n kube-system delete secret {{ inventory_hostname }}.node-password.k3s --ignore-not-found
+            - k3s kubectl -n longhorn-system delete nodes.longhorn.io {{ inventory_hostname }} --ignore-not-found --timeout=60s
+          delegate_to: "{{ groups['k3s_server'][0] }}"
+          become: true
+          ignore_unreachable: true
+          changed_when: false
+          failed_when: false
+          when: groups['k3s_server'][0] not in ansible_play_hosts_all
+
+      always:
+        - name: Remove the image from the BMC SD card
+          ansible.builtin.command: "{{ bmc_ssh }} 'rm -f {{ remote_img }}'"
+          changed_when: false
+          failed_when: false
+
+        - name: Remove the node image and the identity files
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ node_img }}"
+            - "{{ build_dir }}/{{ inventory_hostname }}.dietpi.txt"
+            - "{{ build_dir }}/{{ inventory_hostname }}.user-data"
+            - "{{ build_dir }}/{{ inventory_hostname }}.meta-data"
+
+    - name: Wait until the node answers on the SSH port
+      ansible.builtin.wait_for:
+        host: "{{ inventory_hostname }}"
+        port: 22
+        delay: 60
+        timeout: 1800
+      delegate_to: localhost
+
+    - name: Wait until SSH login with the key works
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 1800
+
+    # DietPi installs software and may reboot before it is done.
+    - name: Wait until the DietPi first-boot setup is finished
+      ansible.builtin.command: cat {{ dietpi_stage_file }}
+      register: dietpi_stage
+      until: dietpi_stage.stdout | default('') | trim == '2'
+      retries: 90
+      delay: 20
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      when: inventory_hostname in groups['cm4']
+
+    - name: Warn when the DietPi first-boot setup did not report completion
+      ansible.builtin.debug:
+        msg: "{{ dietpi_stage_file }} is not 2 on {{ inventory_hostname }}. Check the node (dietpi-launcher) before continuing."
+      when: inventory_hostname in groups['cm4'] and dietpi_stage.stdout | default('') | trim != '2'
+
+    # The disk keeps its old data over a reflash. longhorn.yml refuses to touch a
+    # disk that holds anything, so it only formats a disk without a signature.
+    - name: Erase the NVMe signature (all Longhorn data on this node is lost)
+      ansible.builtin.command: wipefs -a {{ longhorn_disk }}
+      become: true
+      when: inventory_hostname in groups['rk1'] and wipe_nvme | default(false) | bool

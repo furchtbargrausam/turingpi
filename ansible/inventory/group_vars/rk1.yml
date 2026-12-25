@@ -1,0 +1,12 @@
+---
+# Image for the RK1 nodes (playbooks/flash-nodes.yml). Put the .img.xz in rk1/
+# of the clone you run Ansible from (git-ignored). It is not downloaded: get it
+# from https://firmware.turingpi.com/turing-rk1/ (its certificate has expired at
+# the time of writing, so download it in a browser and copy it over).
+flash_image_dir: "{{ playbook_dir }}/../../rk1"
+flash_image_file: ubuntu-22.04.3-preinstalled-server-arm64-turing-rk1_v1.33.img.xz
+flash_image_url: ""
+
+# The image reads cloud-init data from its FAT partition labelled system-boot.
+# This is written there as user-data: hostname, SSH key, passwordless sudo.
+# The default password login of the image is not used.

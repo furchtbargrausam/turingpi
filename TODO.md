@@ -28,6 +28,16 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Label nodes by capability (`node-class=heavy` / `light`).
 - [x] Configure WSL `kubectl` admin access from control node.
 
+## Rebuild automation
+
+- [x] Scripted rebuild: `playbooks/flash-nodes.yml` (reflash with identity baked into the image), `playbooks/site.yml` (whole stack + kubeconfig), `playbooks/rebuild.yml` (both). See [ansible/README.md](ansible/README.md#rebuild-from-scratch).
+- [x] Image editing, upload and play logic tested against the real DietPi and RK1 images with a stub BMC.
+- [ ] First real reflash of one CM4 agent (`--limit tpi-node3`), then `site.yml`. Check the DietPi first-boot wait and the BMC SSH key login.
+- [ ] First real reflash of an RK1 (cloud-init `user-data` is untested on hardware).
+- [ ] Full `rebuild.yml` run, including `-e wipe_nvme=true`.
+- [ ] Automate the restore of workloads (etcd snapshot and Longhorn backups from the NAS).
+- [ ] Run `cm4-baseline.yml` on the nodes, then add it to `site.yml`.
+
 ## Future / Next Steps
 
 - [ ] Decide how to prune old etcd snapshots in `etcd-snapshots` on the NAS share (nothing deletes them yet).

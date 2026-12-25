@@ -51,6 +51,20 @@ longhorn_backup_retain: 7
 etcd_backup_nfs_server: 192.168.9.22
 etcd_backup_nfs_export: /volume1/k3s-backup
 
+# Flashing the nodes (playbooks/flash-nodes.yml). The play runs on the control
+# node and reaches the BMC with SSH key login (ssh-copy-id root@turingpi first).
+# Images are copied to the BMC SD card and written with "tpi flash -l", because
+# the BMC cannot receive large images streamed from another computer.
+bmc_host: turingpi
+bmc_user: root
+bmc_image_dir: /mnt/sdcard/images
+bmc_ssh: "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{ bmc_user }}@{{ bmc_host }}"
+# Public key that is baked into every image (never a private key).
+node_ssh_pubkey_file: "{{ lookup('env', 'HOME') }}/.ssh/id_ed25519.pub"
+node_ssh_pubkey: "{{ lookup('file', node_ssh_pubkey_file) | trim }}"
+# Where playbooks/site.yml writes the kubeconfig (a copy of the old file is kept).
+kubeconfig_dest: "{{ lookup('env', 'HOME') }}/.kube/config"
+
 # Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
 cmdline_params:
   - cgroup_enable=cpuset

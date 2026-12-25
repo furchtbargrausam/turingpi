@@ -21,6 +21,8 @@ Documentation for the two Turing RK1 compute nodes (`tpi-node2`, `tpi-node4`) in
 
 The Turing Pi BMC CLI (`tpi`) is used to flash the eMMC storage of the RK1 modules.
 
+[`ansible/playbooks/flash-nodes.yml`](../ansible/playbooks/flash-nodes.yml) does the flashing and the first-boot setup below for you (see [Rebuild from scratch](../ansible/README.md#rebuild-from-scratch)). It writes cloud-init `user-data` (hostname and your SSH key) into the `system-boot` partition of the image, so `ssh-copy-id` and the sudo file are not needed. The manual steps stay here as a reference.
+
 ```bash
 # Flash Node 2 and Node 4 with the Turing RK1 Ubuntu image
 tpi flash -n 2 -i /mnt/sdcard/images/turing-rk1-ubuntu-22.04.img

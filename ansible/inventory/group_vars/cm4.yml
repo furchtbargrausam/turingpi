@@ -1,7 +1,32 @@
 ---
+# Image for the CM4 nodes (playbooks/flash-nodes.yml). Put the .img.xz in cm4/
+# of the clone you run Ansible from (git-ignored). A missing file is downloaded
+# and checked against the published SHA256.
+flash_image_dir: "{{ playbook_dir }}/../../cm4"
+flash_image_file: DietPi_RPi234-ARMv8-Bookworm.img.xz
+flash_image_url: "https://dietpi.com/downloads/images/{{ flash_image_file }}"
+
+# Written into dietpi.txt in the image, so DietPi sets itself up on first boot.
+# A value that is a list becomes one space-separated line.
+# The first-boot login is dietpi / dietpi (AUTO_SETUP_GLOBAL_PASSWORD) until the
+# SSH hardening in cm4-baseline.yml disables password login.
+dietpi_settings:
+  AUTO_SETUP_LOCALE: C.UTF-8
+  AUTO_SETUP_KEYBOARD_LAYOUT: gb
+  AUTO_SETUP_TIMEZONE: "{{ node_timezone }}"
+  AUTO_SETUP_NET_WIFI_COUNTRY_CODE: CH
+  AUTO_SETUP_NET_HOSTNAME: "{{ inventory_hostname }}"
+  AUTO_SETUP_SSH_SERVER_INDEX: -2        # OpenSSH
+  AUTO_SETUP_SSH_PUBKEY: "{{ node_ssh_pubkey }}"
+  AUTO_SETUP_AUTOMATED: 1
+  AUTO_SETUP_INSTALL_SOFTWARE_ID: [0, 1, 20, 69, 105, 130]
+
+# DietPi writes 2 to this file when its first-boot installation is finished.
+dietpi_stage_file: /boot/dietpi/.install_stage
+
 # Baseline for the DietPi CM4 nodes (playbooks/cm4-baseline.yml).
 # Everything here is identical on every CM4 node. Per-node values (hostname)
-# stay in dietpi.txt at flash time.
+# are set in dietpi.txt at flash time.
 
 baseline_locale: C.UTF-8
 baseline_keyboard_layout: gb

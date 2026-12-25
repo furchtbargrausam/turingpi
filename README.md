@@ -60,6 +60,8 @@ BMC UI
 
 ### [DietPi](https://dietpi.com/)
 
+`ansible/playbooks/flash-nodes.yml` automates the steps below (see [Rebuild from scratch](ansible/README.md#rebuild-from-scratch)). The manual steps stay here as a reference, and `dietpi_settings` in `ansible/inventory/group_vars/cm4.yml` holds the `dietpi.txt` values.
+
 $ tpi flash -n 1 -l -i /mnt/sdcard/images/DietPi_RPi234-ARMv8-Bookworm.img
 $ tpi advanced msd --node 1 
 $ mount /dev/sda1 /mnt/bootfs (get more info with dmesg)
@@ -132,6 +134,9 @@ Full runbooks, pre-flight checks, and operational verification are documented in
 
 | Playbook | Purpose |
 |---|---|
+| `playbooks/rebuild.yml` | Full rebuild: reflash the nodes, then `site.yml` |
+| `playbooks/flash-nodes.yml` | Reflash the nodes (**erases them**) with identity baked into the image |
+| `playbooks/site.yml` | The whole stack below on running nodes, plus the kubeconfig for WSL |
 | `playbooks/k3s.yml` | Base setup (cgroups, UTC), k3s server (etcd) and agents, node labels |
 | `playbooks/metallb.yml` | MetalLB L2 load balancer and IP address pool |
 | `playbooks/longhorn.yml` | NVMe partitioning/mounts, Longhorn storage class, NAS backup target |

@@ -39,6 +39,8 @@ To provision or update the complete cluster stack, run the playbooks in this ord
 | 4 | `playbooks/etcd-backup.yml` | On-demand etcd snapshot & copy to the NAS | Writes to `etcd-snapshots` on the `k3s-backup` NFS share |
 | 5 | `playbooks/bob-readonly.yml` | Optional restricted read-only diagnostic account | Sudo whitelist for troubleshooting |
 
+Steps 1 to 4 and the kubeconfig for WSL run together as `playbooks/site.yml`. To also reflash the nodes first, see [Rebuild from scratch](#rebuild-from-scratch).
+
 ## Initial Run
 
 ```bash
@@ -62,6 +64,73 @@ ssh ubuntu@tpi-node2 kubectl get pods -A            # kube-system pods Running (
 ```
 
 On the CM4 nodes, `cat /proc/cmdline` should include `cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1`.
+
+## Rebuild from scratch
+
+Besides seating the modules in the slots, a rebuild is automated. `playbooks/flash-nodes.yml` writes a fresh OS image to the nodes and `playbooks/site.yml` installs the stack on top.
+
+| Playbook | What it does |
+|---|---|
+| `playbooks/flash-nodes.yml` | Reflashes the selected nodes. **Erases them.** Asks you to type `flash` first. |
+| `playbooks/site.yml` | k3s, MetalLB, Longhorn with NAS backups, etcd snapshot, kubeconfig in `~/.kube/config`. Safe to run again. |
+| `playbooks/rebuild.yml` | Both, in this order. |
+
+How `flash-nodes.yml` works, one node after the other (the BMC SD card is too small for two images):
+
+1. It unpacks the image from `cm4/` or `rk1/`, without root, and writes the identity into the FAT boot partition of a copy. DietPi gets `dietpi.txt` (hostname, SSH key, software IDs, see `dietpi_settings` in `group_vars/cm4.yml`). The RK1 gets cloud-init `user-data` with hostname and SSH key. The `ubuntu` user and its passwordless sudo come from the image itself.
+2. It copies the image to the BMC SD card and runs `tpi flash -l`, then power cycles the node. The BMC cannot take large images over the network, so the SD card is used, as in the manual steps.
+3. It forgets the old SSH host keys and waits until the node answers with your key. On DietPi it also waits for the first-boot installation to finish.
+4. For a single agent, it removes the old node from the cluster first (the old node and its password secret would make k3s reject the new one).
+
+### Before the first rebuild
+
+Once, in WSL:
+
+```bash
+sudo apt install mtools xz-utils fdisk openssh-client
+ssh-copy-id root@turingpi                      # the BMC must accept your key without a password
+ssh root@turingpi 'mountpoint /mnt/sdcard'     # the SD card must be mounted (else: mount /dev/mmcblk0p1 /mnt/sdcard)
+```
+
+Copy the images into the clone you run Ansible from. They are git-ignored. The CM4 image is downloaded and checked against its SHA256 if it is missing. The RK1 image is not downloaded, because `firmware.turingpi.com` has an expired certificate. Download it in a browser.
+
+```bash
+cp /mnt/c/Users/PierceShah/ibmdev/github/repos/turingpi/cm4/DietPi_RPi234-ARMv8-Bookworm.img.xz ~/git/turingpi/cm4/
+cp /mnt/c/Users/PierceShah/ibmdev/github/repos/turingpi/rk1/ubuntu-22.04.3-preinstalled-server-arm64-turing-rk1_v1.33.img.xz ~/git/turingpi/rk1/
+```
+
+The image names and the public key (`~/.ssh/id_ed25519.pub`) are set in `group_vars/all.yml`, `cm4.yml` and `rk1.yml`.
+
+### Run it
+
+```bash
+export K3S_TOKEN="$(cat ~/.k3s-token)"
+eval $(ssh-agent) && ssh-add
+
+# One CM4 agent first (tpi-node1 or 3), as it holds no Longhorn data. The nodes keep their IP and name.
+ansible-playbook playbooks/flash-nodes.yml --limit tpi-node3
+ansible-playbook playbooks/site.yml
+
+# Everything: all four nodes, a few hours (RK1 images take about an hour each to write)
+ansible-playbook playbooks/rebuild.yml
+ansible-playbook playbooks/rebuild.yml -e wipe_nvme=true    # also erase the NVMe disks, all Longhorn data is lost
+```
+
+`tpi-node2` is the k3s server. It can only be reflashed together with all other nodes (no `--limit`), because the agents would keep its old certificates. The play refuses otherwise.
+
+### What a rebuild does not bring back
+
+- **Workloads and volumes.** A new cluster is empty. Restore the etcd snapshot from the NAS (`etcd-snapshots` on the `k3s-backup` share) and the Longhorn volumes from their NAS backups. This is not automated yet.
+- **NVMe data.** A reflash leaves the NVMe disks as they are, and `longhorn.yml` refuses to use a disk that holds anything. Use `-e wipe_nvme=true` to start with empty disks.
+- **The `bob` account** (needs your key passphrase) and **`cm4-baseline.yml`** (not run against the nodes yet). Run them by hand afterwards.
+
+### Status
+
+The image editing, the upload and the play logic were tested against the real DietPi and RK1 images, with a local directory standing in for the BMC. The first real reflash has not been done. Items to watch on it:
+
+- **RK1 first boot.** The image is set up to read cloud-init data from its `system-boot` partition, and the play writes `user-data` there. If the node does not come up with your key, connect a serial console (`tpi uart get -n 2`) and check `cloud-init status`.
+- **DietPi first boot.** The play waits for `/boot/dietpi/.install_stage` to read `2`. If your DietPi version uses another file, it warns after 30 minutes and continues. Adjust `dietpi_stage_file`.
+- **Host names.** The nodes must get their names (and IPs `192.168.1.31` to `.34`) from your router's DHCP and DNS, as today.
 
 ## kubectl from WSL
 

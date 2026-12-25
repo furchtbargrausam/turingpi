@@ -1,0 +1,43 @@
+---
+# Everything on top of freshly flashed (or already running) nodes: k3s, MetalLB,
+# Longhorn with NAS backups, etcd snapshot, and a kubeconfig for this machine.
+# Safe to run again, because every play is idempotent.
+#
+# Not included on purpose:
+#   - playbooks/cm4-baseline.yml  (not run against the nodes yet, see cm4/README.md)
+#   - playbooks/bob-readonly.yml  (needs your key passphrase)
+#
+# Export the token first:  export K3S_TOKEN="$(cat ~/.k3s-token)"
+- import_playbook: k3s.yml
+- import_playbook: metallb.yml
+- import_playbook: longhorn.yml
+- import_playbook: etcd-backup.yml
+
+# Overwrites an old kubeconfig, because a rebuilt cluster has new credentials.
+# The previous file is kept as a timestamped backup.
+- name: Write the kubeconfig for the control node
+  hosts: k3s_server
+  gather_facts: false
+  tasks:
+    - name: Read the kubeconfig from the server
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/k3s.yaml
+      register: kubeconfig_raw
+      become: true
+
+    - name: Create the kubeconfig directory
+      ansible.builtin.file:
+        path: "{{ kubeconfig_dest | dirname }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+
+    - name: Write the kubeconfig
+      ansible.builtin.copy:
+        dest: "{{ kubeconfig_dest }}"
+        content: "{{ kubeconfig_raw.content | b64decode | replace('127.0.0.1', k3s_server_host) }}"
+        mode: "0600"
+        backup: true
+      delegate_to: localhost
+      become: false

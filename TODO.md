@@ -27,7 +27,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Replace the "Wait for the API server" port check in `playbooks/k3s.yml` with a real readiness check (polls `/readyz`).
 - [x] Verify the CM4 kernel parameters (each cgroup parameter once, no `group_enable=cpuset`).
 - [x] Re-run `ansible-playbook playbooks/k3s.yml` and confirm all 4 nodes are `Ready`.
-- [ ] Re-run the playbook once more and confirm it is idempotent (no reboots, no `changed` tasks apart from the install-script download).
+- [ ] Re-run the playbook (now also sets UTC on all nodes) and confirm it is idempotent on a second run (no reboots, no `changed` tasks apart from the install-script download). Then check `ssh dietpi@tpi-node1 date` shows UTC.
 
 ### 3. Optional: read-only diagnostic access for Bob
 
@@ -50,7 +50,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 
 - DietPi (CM4) has no D-Bus, so the reboot task uses `systemctl reboot --force`.
 - `/boot/firmware` on the RK1 nodes is FAT: no `backup: true` on tasks that edit files there (the timestamped name is invalid).
-- The CM4 nodes log in local time (+01:00), the RK1 nodes in UTC.
+- All nodes use UTC (`node_timezone` in `group_vars/all.yml`, set by `playbooks/k3s.yml`).
 - `group_vars/` must stay next to the inventory (`ansible/inventory/group_vars/`), or variables are not loaded.
 - Ansible ignores `ansible.cfg` on `/mnt/c`. Always work from the clone in the WSL home directory.
 - OS images, firmware and `.exe` files are git-ignored (see `.gitignore`).

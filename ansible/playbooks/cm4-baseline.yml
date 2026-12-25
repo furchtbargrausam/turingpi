@@ -9,20 +9,7 @@
   hosts: cm4
   become: true
   tasks:
-    # DietPi has no D-Bus, so timedatectl is not usable.
-    - name: Set the timezone
-      ansible.builtin.copy:
-        dest: /etc/timezone
-        content: "{{ baseline_timezone }}\n"
-        mode: "0644"
-
-    - name: Link /etc/localtime to the timezone
-      ansible.builtin.file:
-        src: "/usr/share/zoneinfo/{{ baseline_timezone }}"
-        dest: /etc/localtime
-        state: link
-        force: true
-
+    # The timezone is set on all nodes by playbooks/k3s.yml (node_timezone).
     - name: Set the default locale
       ansible.builtin.lineinfile:
         path: /etc/default/locale

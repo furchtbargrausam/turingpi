@@ -12,6 +12,9 @@ k3s_token: "{{ lookup('env', 'K3S_TOKEN') }}"
 k3s_server_host: "{{ groups['k3s_server'][0] }}"
 k3s_api_port: 6443
 
+# Same timezone on every node, so logs line up (applied by playbooks/k3s.yml)
+node_timezone: UTC
+
 # Taken from the README install command
 k3s_server_config:
   write-kubeconfig-mode: "0644"

@@ -3,7 +3,6 @@
 # Everything here is identical on every CM4 node. Per-node values (hostname)
 # stay in dietpi.txt at flash time.
 
-baseline_timezone: Europe/Zurich
 baseline_locale: C.UTF-8
 baseline_keyboard_layout: gb
 

@@ -50,7 +50,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Run `playbooks/k3s.yml` once more and confirm `changed=0` (the new restart step must not fire when nothing changed).
 - [x] Copy the etcd snapshots off tpi-node2: `ansible-playbook playbooks/etcd-backup.yml` takes a snapshot and copies all of them to `~/k3s-snapshots` in WSL (verified, 2 files). Run it now and then (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)).
 - [x] Longhorn backup target on the Synology NAS (`diskstation.home.shah.ch` = `192.168.9.22`, share `/volume1/k3s-backup`, NFS 4.0 because the NAS has no 4.1; the pods cannot resolve the name, so the target uses the IP). `backuptargets` shows `AVAILABLE true`, the `daily-backup` job (03:00, keeps 7) exists, and a second run of `playbooks/longhorn.yml` gives `changed=0` (see [ansible/README.md](ansible/README.md#backups-to-the-synology-nas)).
-- [ ] Test a Longhorn backup and restore with a throwaway volume (the NAS target works, but no volume has been backed up and restored yet).
+- [x] Tested a Longhorn backup and restore with a throwaway volume: the backup went to the NAS, the restored volume returned the file written before the backup (`backup-ok`).
 - [x] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node (see [ansible/README.md](ansible/README.md#kubectl-from-wsl)). `kubectl` v1.37.4 is in `~/.local/bin`.
 
 ## Known notes

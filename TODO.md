@@ -8,7 +8,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - CM4 nodes (tpi-node1, tpi-node3): kernel parameters verified via `/proc/cmdline` (cgroup v2, each parameter once).
 - **The cluster is healthy**: all 4 nodes are `Ready` (k3s v1.37.4+k3s1, single server on tpi-node2), and the kube-system pods (coredns, metrics-server, traefik) are Running.
 - The server had been crash-looping because the RK1 Ubuntu image forces cgroup v1 (`systemd.unified_cgroup_hierarchy=0` in `/boot/firmware/ubuntuEnv.txt`), which the k3s kubelet refuses. `playbooks/k3s.yml` now removes that parameter and reboots the RK1 nodes (play "Prepare Turing RK1 nodes"), and waits for `/readyz` instead of a port.
-- The read-only `bob` account is active on all nodes (step 3). Remove it when diagnostics are no longer needed.
+- The read-only `bob` account is active on all nodes (step 3) and stays on purpose.
 - `K3S_TOKEN` is saved in `~/.k3s-token` in WSL. Reuse it, do not generate a new one.
 - Installed on top: embedded etcd with snapshots, MetalLB (`192.168.1.50-62`), Longhorn on the two RK1 NVMe disks, and `node-class` labels (see step 4).
 - Unpushed commits may be waiting. Run `git status` / `git push` on the Windows side.
@@ -35,7 +35,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] `ssh-keygen -t ed25519 -f ~/.ssh/bob_tpi -C "bob-tpi-readonly"`
 - [x] `ansible-playbook playbooks/bob-readonly.yml` (optionally with `-e bob_allowed_from=<IP>`)
 - [x] Start a separate agent: `eval "$(ssh-agent -a ~/.ssh/bob-agent.sock)" && ssh-add -t 2h ~/.ssh/bob_tpi`
-- [ ] Remove it when done: `ansible-playbook playbooks/bob-readonly.yml -e bob_state=absent`
+- [x] Decided to keep the account. To remove it later: `ansible-playbook playbooks/bob-readonly.yml -e bob_state=absent`
 
 ### 4. After the cluster is healthy
 

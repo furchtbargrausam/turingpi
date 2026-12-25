@@ -43,8 +43,9 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 - [x] Check that the MetalLB pool does not overlap the router's DHCP range (DHCP is now `192.168.1.20-49`, the pool is `.50-62`).
 - [ ] Storage: add Longhorn or OpenEBS on the two RK1 nodes (`local-storage` is disabled).
 - [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
-- [ ] Back up the k3s server state (`/var/lib/rancher/k3s/server`) or enable etcd snapshots.
-- [ ] Decide whether to go HA with 3 servers (node2, node4 and one CM4, embedded etcd), or stay with a single server.
+- [x] Decide: single server (tpi-node2) on embedded etcd (`cluster-init: true`), more servers can join later.
+- [ ] Run `playbooks/k3s.yml` to migrate SQLite to etcd (one k3s restart, short API outage), then check the nodes and `k3s etcd-snapshot save` / `ls` (see [ansible/README.md](ansible/README.md#etcd-and-snapshots)).
+- [ ] Copy the etcd snapshots off tpi-node2 now and then (they live on the same disk as the server).
 - [x] Copy the kubeconfig (`/etc/rancher/k3s/k3s.yaml` on tpi-node2) to WSL for `kubectl` from the control node (see [ansible/README.md](ansible/README.md#kubectl-from-wsl)). `kubectl` v1.37.4 is in `~/.local/bin`.
 
 ## Known notes

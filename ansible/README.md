@@ -68,6 +68,32 @@ chmod +x ~/.local/bin/kubectl
 export PATH="$HOME/.local/bin:$PATH"   # add to ~/.bashrc if not already on the PATH
 ```
 
+## etcd and snapshots
+
+The server uses embedded etcd (`cluster-init: true` in `group_vars/all.yml`). The first run after this change migrates the SQLite data and restarts k3s once, so the API is unavailable for a short time. Workloads keep running on the agents. Run the playbook from WSL:
+
+```bash
+export K3S_TOKEN="$(cat ~/.k3s-token)"
+ansible-playbook playbooks/k3s.yml
+```
+
+Verify:
+
+```bash
+kubectl get nodes                                    # all 4 Ready
+ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot save     # one snapshot now
+ssh ubuntu@tpi-node2 sudo k3s etcd-snapshot ls       # snapshots (also every 12 h, 5 kept)
+```
+
+Snapshots are in `/var/lib/rancher/k3s/server/db/snapshots` on tpi-node2. They do not survive the loss of that node's disk, so copy them elsewhere now and then:
+
+```bash
+mkdir -p ~/k3s-snapshots
+scp 'ubuntu@tpi-node2:/var/lib/rancher/k3s/server/db/snapshots/*' ~/k3s-snapshots/
+```
+
+If the scp is denied (the directory is root-only), run `sudo k3s etcd-snapshot save --dir /tmp/snap` on the node and copy that, or tell me and I'll add a playbook task.
+
 ## Load balancer (MetalLB)
 
 `servicelb` is disabled in k3s, so `playbooks/metallb.yml` installs MetalLB in layer 2 mode. Services of type `LoadBalancer` get an IP from `metallb_address_pool` in `group_vars/all.yml` (default `192.168.1.50-192.168.1.62`). The pool must be outside the router's DHCP range and not used by any device.

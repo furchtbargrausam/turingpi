@@ -54,7 +54,9 @@ BMC UI
 
 ### [Turing RK1](https://firmware.turingpi.com/turing-rk1/)
 
-
+- OS: Ubuntu 22.04 LTS (Rockchip kernel 5.10.110).
+- Storage: 256 GB NVMe SSD formatted as ext4 and mounted at `/var/lib/longhorn` by Ansible for Longhorn distributed block storage.
+- Cgroups: The stock RK1 Ubuntu image enforces cgroup v1 via `systemd.unified_cgroup_hierarchy=0` in `/boot/firmware/ubuntuEnv.txt`. k3s requires cgroup v2, so `playbooks/k3s.yml` automatically removes this parameter and reboots the node.
 
 ### [DietPi](https://dietpi.com/)
 
@@ -93,7 +95,16 @@ sudo apt install vim
 sudo apt install less
 
 
-## Ansible
+## Network & IP Layout
+
+| Purpose | Range / IP | Notes |
+|---|---|---|
+| Cluster nodes | `192.168.1.31` – `.34` | `tpi-node1` to `tpi-node4` |
+| Router DHCP pool | `192.168.1.20` – `.49` | Managed by router |
+| MetalLB address pool | `192.168.1.50` – `.62` | Layer 2 `LoadBalancer` service VIPs |
+| Synology NAS backup target | `192.168.9.22` | NFSv4 share `/volume1/k3s-backup` |
+
+## Ansible & Kubernetes
 
 ### Control node: WSL2 Debian
 
@@ -104,24 +115,28 @@ Cygwin only provides Ansible 2.8, which is too old. Use WSL2 Debian with a curre
     $ cp /mnt/c/Users/PierceShah/.ssh/id_ed25519{,.pub} ~/.ssh/ && chmod 600 ~/.ssh/id_ed25519
     $ git clone git@github.com:furchtbargrausam/turingpi.git ~/git/turingpi
 
-Clone into the WSL filesystem, not /mnt/c: Ansible ignores `ansible.cfg` in world-writable directories.
+Clone into the WSL filesystem, not `/mnt/c`: Ansible ignores `ansible.cfg` in world-writable directories.
 
-Files are in [ansible/](ansible/): config (`ansible.cfg`), inventory (`inventory/hosts.yml`), variables (`inventory/group_vars/all.yml`) and the playbook (`playbooks/k3s.yml`).
+### Kubernetes Stack
 
-### Kubernetes
-[k3s](https://k3s.io/)
+- **Distribution**: [k3s](https://k3s.io/) v1.37.4+k3s1.
+- **Topology**: Single server on `tpi-node2` with embedded etcd (`cluster-init: true`), agents on `tpi-node1`, `tpi-node3`, and `tpi-node4`.
+- **Load Balancer**: MetalLB in Layer 2 mode (pool `192.168.1.50-62`). Stock `servicelb` is disabled.
+- **Storage**: Longhorn 1.13.1 on RK1 NVMe disks (`/var/lib/longhorn`, 2 replicas). Stock `local-storage` is disabled.
+- **Backups**: Recurring daily Longhorn volume snapshots/backups to Synology NAS NFS share (`192.168.9.22:/volume1/k3s-backup`), plus etcd snapshot sync via Ansible.
+- **Node Classes**: `node-class=heavy` (RK1: 16 GB, NVMe) and `node-class=light` (CM4: 8 GB, eMMC).
 
-Topology: server on tpi-node2 (also runs workloads), agents on tpi-node1, tpi-node3 and tpi-node4.
-servicelb and local-storage are disabled (use MetalLB/kube-vip and Longhorn/OpenEBS instead).
+### Playbooks
 
-    $ cd ~/git/turingpi/ansible
-    $ eval $(ssh-agent) && ssh-add                  # once per shell, if the key has a passphrase
-    $ export K3S_TOKEN="$(openssl rand -hex 32)"   # keep it, needed for re-runs
-    $ ansible all -m ping
-    $ ansible-playbook playbooks/k3s.yml
+Full runbooks, pre-flight checks, and operational verification are documented in [ansible/README.md](ansible/README.md).
 
-The playbook sets cgroup kernel parameters on the CM4 nodes (reboots them if changed), then installs the k3s server and agents.
-Pre-flight checks and post-install verification: [ansible/README.md](ansible/README.md).
+| Playbook | Purpose |
+|---|---|
+| `playbooks/k3s.yml` | Base setup (cgroups, UTC), k3s server (etcd) and agents, node labels |
+| `playbooks/metallb.yml` | MetalLB L2 load balancer and IP address pool |
+| `playbooks/longhorn.yml` | NVMe partitioning/mounts, Longhorn storage class, NAS backup target |
+| `playbooks/etcd-backup.yml` | Trigger on-demand etcd snapshot and copy all snapshots to WSL |
+| `playbooks/bob-readonly.yml` | Optional restricted read-only diagnostic account for troubleshooting |
 
 
 

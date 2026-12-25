@@ -27,15 +27,32 @@ Optional dry run (only the cmdline change is simulated faithfully):
 ansible-playbook playbooks/k3s.yml --check --diff
 ```
 
-## Run
+## Playbooks & Setup Order
+
+To provision or update the complete cluster stack, run the playbooks in this order:
+
+| Step | Playbook | Purpose | Notes |
+|---|---|---|---|
+| 1 | `playbooks/k3s.yml` | Base OS setup (cgroups, UTC), k3s server (embedded etcd), agents, node classes | Reboots nodes if kernel parameters change |
+| 2 | `playbooks/metallb.yml` | MetalLB L2 load balancer (`192.168.1.50-62`) | Installs controller & speakers DaemonSet |
+| 3 | `playbooks/longhorn.yml` | NVMe setup, Longhorn storage class & Synology NAS backups | Mounts `/var/lib/longhorn` on RK1 nodes |
+| 4 | `playbooks/etcd-backup.yml` | On-demand etcd snapshot & sync to WSL | Writes to `~/k3s-snapshots` |
+| 5 | `playbooks/bob-readonly.yml` | Optional restricted read-only diagnostic account | Sudo whitelist for troubleshooting |
+
+## Initial Run
 
 ```bash
+# Generate and save the cluster token for reproducibility
 export K3S_TOKEN="$(openssl rand -hex 32)"
-echo "$K3S_TOKEN" > ~/.k3s-token && chmod 600 ~/.k3s-token   # keep it, re-runs need the same token
+echo "$K3S_TOKEN" > ~/.k3s-token && chmod 600 ~/.k3s-token
+
+# For subsequent runs, load the existing token:
+# export K3S_TOKEN="$(cat ~/.k3s-token)"
+
 ansible-playbook playbooks/k3s.yml
 ```
 
-The CM4 nodes reboot if their kernel command line changed.
+The CM4 and RK1 nodes reboot automatically if their kernel command line was modified.
 
 ## Post-install verification
 
@@ -257,4 +274,13 @@ ssh-add ~/.ssh/id_ed25519          # your personal key
 - Run `ansible-playbook` with `SSH_AUTH_SOCK` pointing at your personal agent. The Bob key is only authorized for the `bob` user, not for `ubuntu` or `dietpi`.
 - Bob always sets `SSH_AUTH_SOCK=~/.ssh/bob-agent.sock` explicitly, so it never uses your personal agent.
 - Stop an agent with `SSH_AGENT_PID=<pid> ssh-agent -k` (without `SSH_AGENT_PID`, `ssh-agent -k` stops the agent of the current shell).
+
+## Known notes and gotchas
+
+- **RK1 cgroup v1**: The stock Ubuntu 22.04 RK1 image forces cgroup v1 (`systemd.unified_cgroup_hierarchy=0` in `/boot/firmware/ubuntuEnv.txt`), causing the k3s kubelet to crashloop. `playbooks/k3s.yml` strips this parameter and reboots RK1 nodes automatically.
+- **FAT filesystem in `/boot/firmware`**: The RK1 boot partition is FAT32 and rejects timestamped backup filenames. Ansible tasks editing files here must not use `backup: true`.
+- **DietPi D-Bus**: DietPi on CM4 does not run D-Bus; reboots use `systemctl reboot --force`.
+- **Timezone**: All nodes are configured to UTC via `node_timezone` in `group_vars/all.yml`.
+- **Group Variables**: `group_vars/` must reside directly next to the inventory (`ansible/inventory/group_vars/`) to be loaded by Ansible.
+- **Longhorn NAS resolution**: Longhorn manager pods running inside the cluster cannot resolve local LAN DNS names (`diskstation.home.shah.ch`). `longhorn_backup_target` uses the static IP (`192.168.9.22`) and NFSv4.0.
 

@@ -23,6 +23,12 @@ k3s_server_config:
     - local-storage      # replace with Longhorn or OpenEBS
   disable-cloud-controller: true
 
+# MetalLB (playbooks/metallb.yml). The pool must be outside the router's DHCP
+# range (192.168.1.10-53) and not used by any device. The /26 network ends at
+# .62 (.63 is the broadcast address).
+metallb_version: v0.16.2
+metallb_address_pool: 192.168.1.50-192.168.1.62
+
 # Kernel parameters k3s needs on Raspberry Pi (CM4) nodes
 cmdline_params:
   - cgroup_enable=cpuset

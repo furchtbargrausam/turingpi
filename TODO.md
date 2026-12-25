@@ -39,7 +39,7 @@ Status as of 2026-12-25. Work from WSL Debian in `~/git/turingpi/ansible` (see [
 ### 4. After the cluster is healthy
 
 - [x] Pin `k3s_version` in `ansible/inventory/group_vars/all.yml` for reproducible re-runs (`v1.37.4+k3s1`).
-- [ ] Load balancer: add MetalLB or kube-vip (`servicelb` is disabled).
+- [ ] Load balancer: MetalLB (`playbooks/metallb.yml`, pool `192.168.1.50-62`) is written. Run it and test with a `LoadBalancer` service (see [ansible/README.md](ansible/README.md#load-balancer-metallb)).
 - [ ] Storage: add Longhorn or OpenEBS on the two RK1 nodes (`local-storage` is disabled).
 - [ ] Taints or `nodeSelector` so heavy workloads (databases, storage replicas) run on the 16 GB RK1s.
 - [ ] Back up the k3s server state (`/var/lib/rancher/k3s/server`) or enable etcd snapshots.

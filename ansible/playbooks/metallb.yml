@@ -1,0 +1,45 @@
+---
+# Installs MetalLB (layer 2 mode) as the LoadBalancer implementation, because
+# servicelb is disabled in k3s. Run after playbooks/k3s.yml.
+- name: Install MetalLB
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Apply the MetalLB manifest
+      ansible.builtin.command: >-
+        k3s kubectl apply -f
+        https://raw.githubusercontent.com/metallb/metallb/{{ metallb_version }}/config/manifests/metallb-native.yaml
+      register: metallb_apply
+      changed_when: "'created' in metallb_apply.stdout or 'configured' in metallb_apply.stdout"
+
+    - name: Wait until the MetalLB controller is ready
+      ansible.builtin.command: k3s kubectl -n metallb-system rollout status deployment/controller --timeout=180s
+      changed_when: false
+
+    # The controller serves the admission webhook, so retry until it accepts the pool.
+    - name: Apply the address pool and the layer 2 advertisement
+      ansible.builtin.command: k3s kubectl apply -f -
+      args:
+        stdin: |
+          apiVersion: metallb.io/v1beta1
+          kind: IPAddressPool
+          metadata:
+            name: default
+            namespace: metallb-system
+          spec:
+            addresses:
+              - {{ metallb_address_pool }}
+          ---
+          apiVersion: metallb.io/v1beta1
+          kind: L2Advertisement
+          metadata:
+            name: default
+            namespace: metallb-system
+          spec:
+            ipAddressPools:
+              - default
+      register: metallb_pool
+      until: metallb_pool.rc == 0
+      retries: 12
+      delay: 5
+      changed_when: "'created' in metallb_pool.stdout or 'configured' in metallb_pool.stdout"

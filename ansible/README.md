@@ -68,6 +68,28 @@ chmod +x ~/.local/bin/kubectl
 export PATH="$HOME/.local/bin:$PATH"   # add to ~/.bashrc if not already on the PATH
 ```
 
+## Load balancer (MetalLB)
+
+`servicelb` is disabled in k3s, so `playbooks/metallb.yml` installs MetalLB in layer 2 mode. Services of type `LoadBalancer` get an IP from `metallb_address_pool` in `group_vars/all.yml` (default `192.168.1.50-192.168.1.62`). The pool must be outside the router's DHCP range and not used by any device.
+
+```bash
+ansible-playbook playbooks/metallb.yml --syntax-check
+ansible-playbook playbooks/metallb.yml
+
+kubectl -n metallb-system get pods                  # controller and 4 speakers Running
+kubectl -n metallb-system get ipaddresspools,l2advertisements
+```
+
+Test with a throwaway service, then remove it:
+
+```bash
+kubectl create deployment lb-test --image=nginx
+kubectl expose deployment lb-test --port=80 --type=LoadBalancer
+kubectl get svc lb-test                             # EXTERNAL-IP from the pool
+curl http://<EXTERNAL-IP>
+kubectl delete svc,deployment lb-test
+```
+
 ## Read-only diagnostic access for Bob
 
 A separate account `bob` on every node, so diagnostics don't need your own key. It has no password and no group memberships. Its key is restricted (`restrict,pty`, optional `from=`), and its sudo rights are the fixed whitelist in [`playbooks/files/bob-readonly.sudoers`](playbooks/files/bob-readonly.sudoers): `journalctl` for k3s/k3s-agent/kernel, `systemctl status|is-active k3s*`, `ss -ltnp`, `ufw status`. There is deliberately no `kubectl`, because `get secrets` would expose cluster secrets.
